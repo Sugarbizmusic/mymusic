@@ -183,3 +183,7 @@ Replace index.html, app.js, styles.css and sw.js, reload once, confirm ALPHA 1.9
 
 ### Alpha 1.9.44 — downloads resume instead of restarting on a drop
 Replace index.html, app.js, styles.css and sw.js, reload once, confirm ALPHA 1.9.44. Failures only ever hit the two biggest files in the library, since a brief hiccup is more likely to land during a long transfer. A dropped download now resumes with an HTTP Range request from the last byte received (up to 5 attempts) instead of restarting from zero each time.
+
+
+### Alpha 1.9.45 — car fixes (double song, play icon, art, dead player)
+Replace index.html, app.js, styles.css and sw.js, reload twice (the second load lets the new service worker take over, which the cover-art fix needs), confirm ALPHA 1.9.45.

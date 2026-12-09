@@ -1,11 +1,12 @@
-// Hi-Fi45 Alpha 1.9.44 — the failures only ever hit the library's two biggest files; a flaky connection is
-// just more likely to drop during a long transfer than a short one. Downloads now resume with an HTTP
-// Range request from the last byte received on a drop, instead of discarding progress and starting over.
+// Hi-Fi45 Alpha 1.9.45 — car fixes: the spare player can no longer play alongside the real one (stopped and
+// logged as ghost-play), Now Playing is re-sent after playback starts so the car's play/pause icon catches up,
+// cover art goes to iOS as a real https URL via the service worker, and a page unloaded mid-song clears its dead
+// lock-screen card and offers a one-tap pick-up at the same spot on relaunch.
 const CONFIG={CLIENT_ID:"249160747385-th1vq4sp43pjk40vle5jrnojd965morb.apps.googleusercontent.com",ROOT_FOLDER_ID:"1cdOpz-ziw1JcrtHaQupqnDMRZzviUiCJ"};
 const SUPPORTED=new Set(["mp3","wav","m4a","aac","flac","mp4"]);
 
 // ---- Event log (1.9.27): last 400 events kept in localStorage. Open it from the ⋯ menu, or HiFi45App.getLog() ----
-const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.44";let logBuf=[];
+const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.45";let logBuf=[];
 try{logBuf=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");if(!Array.isArray(logBuf))logBuf=[]}catch{logBuf=[]}
 // entry: [time, tag, message, V/H (page visible/hidden), repeat count, last time, collapse key]
 function hlog(tag,msg="",key){try{const now=Date.now(),vis=document.visibilityState==="hidden"?"H":"V";msg=String(msg).slice(0,220);
@@ -51,6 +52,9 @@ const otherAudio=()=>audio===audioA?audioB:audioA;
 // so a track change with the screen locked is a swap, not a load. iPhone won't start loading a new
 // source while the page is hidden, which is why songs used to stall at 0:00 until the phone was unlocked.
 let standbyTrackId=null,standbyRaw=null,standbyReady=false,playGen=0,playAbort=null,prefetchAbort=null,audioPrimed=false,priming=false;
+// 1.9.45 state (declared up here because the cached-sign-in boot path can run before the rest of the script):
+let kickTimers=[],resumeSavedAt=0,relaunchResume=null,relaunchPick=null;const RESUME_KEY="hifi45_resume_v1";
+try{const o=JSON.parse(localStorage.getItem(RESUME_KEY)||"null");if(o&&o.id&&Date.now()-o.at<12*3600*1000)relaunchResume=o}catch{}
 const SILENT_WAV="data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 function primeAudio(){ // one silent play per element, from a real tap, so iPhone lets us start them later without a tap
   if(audioPrimed)return;audioPrimed=true;priming=true;
@@ -197,7 +201,8 @@ function playSharedTrack(trackId){
   return true;
 }
 function tryPendingShare(){
-  if(!pendingShareTrackId)return;
+  if(!pendingShareTrackId){offerRelaunchResume();return}
+  relaunchResume=null;
   const id=pendingShareTrackId;pendingShareTrackId=null;
   if(!playSharedTrack(id))hlog("share-link-miss",`shared track ${String(id).slice(0,8)} wasn't found in this library`);
 }
@@ -490,7 +495,7 @@ async function levelBlob(id,blob){
   try{
     const decoded=await new OCtx(1,1,44100).decodeAudioData(await blob.arrayBuffer());
     const Ld=Date.now()-L0;
-    if(decoded.duration>900)return blob;
+    if(decoded.duration>900){hlog("level-skip",`${id.slice(0,8)} is over 15 min (${formatTime(decoded.duration)}), played as-is`);return blob}
     const chd=decoded.getChannelData(0);let sumSq=0,count=0;const step=Math.max(1,Math.floor(chd.length/120000));
     for(let i=0;i<chd.length;i+=step){const x=chd[i];if(Math.abs(x)>0.005){sumSq+=x*x;count++}}
     const rms=count?Math.sqrt(sumSq/count):TARGET_RMS;
@@ -622,7 +627,7 @@ function setQueueForFolder(list){
   queue=(shuffleOn&&shuffleFolderId===folderId)?shuffleArray(ordered):ordered;
   currentIndex=-1;prefetchedNextId=null;prefetchedBlob=null;clearStandby("new folder");
 }
-// 1.9.44: the Shuffle control lives on the Now Playing panel, which can be on screen whether or not the
+// 1.9.45: the Shuffle control lives on the Now Playing panel, which can be on screen whether or not the
 // Browse folders list is open — so it keys off whatever's actually playing first, rather than requiring
 // a fresh browseItems cache for currentFolderId. It falls back to the browsed folder only when nothing's
 // playing yet (e.g. shuffling before the first tap).
@@ -815,9 +820,9 @@ window.HiFi45App=window.Drive45App=window.MyMusicApp=Object.freeze({
 async function downloadFile(id,kind="song",signal){
   const t0=Date.now(),sid=`${kind} ${String(id).slice(0,8)}`,ck=kind+id;hlog("dl-start",sid,"dls"+ck);
   const url=`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`;
-  // 1.9.44: the field event log showed the handful of failures all land on the library's two BIGGEST files
+  // 1.9.45: the field event log showed the handful of failures all land on the library's two BIGGEST files
   // (20+ MB) — every smaller file succeeds on the first try, every time. A connection that's briefly flaky
-  // is far more likely to hit a long multi-second transfer than a quick one. 1.9.44's retry still restarted
+  // is far more likely to hit a long multi-second transfer than a quick one. 1.9.45's retry still restarted
   // each failed file from byte zero, so a drop late into a big download kept losing all the progress it had
   // made. This now reads the body manually and, on a drop, resumes with an HTTP Range request for just the
   // remaining bytes instead of starting over — so partial progress survives across retries.
@@ -871,10 +876,26 @@ async function makeMediaSessionArtDataUrl(blob){
     ctx.drawImage(bmp,(S-w)/2,(S-h)/2,w,h);
     if(bmp.close)bmp.close();
     const outBlob=await new Promise(res=>canvas.toBlob(res,"image/jpeg",0.85));
-    const dataUrl=await blobToDataUrl(outBlob);
-    hlog("art-resized",`${srcW}x${srcH} -> ${S}x${S} jpeg, ${Math.round(dataUrl.length/1024)}KB for the car/lock screen`);
-    return dataUrl;
+    // 1.9.45: a data: URL never showed up on the lock screen or in the car. Hand iOS a real https URL on
+    // this site instead (the service worker answers it from a small cache); data: is only the fallback.
+    const served=await serveArtFromSite(outBlob);
+    const src=served||await blobToDataUrl(outBlob);
+    hlog("art-resized",`${srcW}x${srcH} -> ${S}x${S} jpeg, ${Math.round(outBlob.size/1024)}KB, sent as ${served?"site URL":"data: URL (service worker not ready)"}`);
+    return src;
   }catch(e){hlog("art-resize-failed",e&&e.message||String(e));return null}
+}
+const ART_CACHE="hifi45-art";let artServeSeq=0;
+async function serveArtFromSite(blob){
+  try{
+    if(!("caches"in window)||!navigator.serviceWorker||!navigator.serviceWorker.controller)return null;
+    const url=new URL(`./__art/a${Date.now().toString(36)}${++artServeSeq}.jpg`,location.href).href;
+    const c=await caches.open(ART_CACHE);
+    await c.put(url,new Response(blob,{headers:{"Content-Type":"image/jpeg"}}));
+    const keys=await c.keys();for(const k of keys)if(k.url!==url)c.delete(k).catch(()=>{});
+    const check=await fetch(url,{cache:"no-store"});
+    if(!check.ok||!(check.headers.get("content-type")||"").includes("image"))return null;
+    return url;
+  }catch(e){hlog("art-url-failed",e&&e.message||String(e));return null}
 }
 async function loadArtwork(track){const job=++artJob;const files=await driveList(track.parentId);if(job!==artJob)return;const art=files.find(f=>/\.(jpe?g|png|webp)$/i.test(f.name));if(!art){currentArtDataUrl=null;showNoArt();refreshMediaSessionArt();return}if(art.id===currentArtId&&currentArtUrl)return;const blob=await downloadFile(art.id,"art");if(job!==artJob)return;const old=currentArtUrl;currentArtUrl=URL.createObjectURL(blob);currentArtId=art.id;$("artwork").src=currentArtUrl;$("artwork").hidden=false;$("artPlaceholder").hidden=true;if(old)setTimeout(()=>URL.revokeObjectURL(old),1500);
   try{currentArtDataUrl=await makeMediaSessionArtDataUrl(blob);if(job!==artJob)return}catch{currentArtDataUrl=null}
@@ -884,6 +905,7 @@ function refreshMediaSessionArt(){ // the car/lock screen read artwork from the 
   if(!("mediaSession"in navigator)||!navigator.mediaSession.metadata)return;
   const m=navigator.mediaSession.metadata;
   navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:currentArtDataUrl?[{src:currentArtDataUrl,sizes:"512x512",type:"image/jpeg"}]:[]});
+  setMediaSessionState(); // a metadata swap shouldn't leave the play/pause state behind
 }
 function swapToStandby(id,opts={}){
   const idx=queue.findIndex(t=>t.id===id);if(idx<0)return Promise.resolve();
@@ -923,7 +945,7 @@ function playTrackById(id,fromAutoplay=false,opts={}){
   hideResumePrompt();
   return withToken(()=>_playTrackById(id,opts)).catch(e=>{console.warn(e);hlog("play-signin-failed",e&&e.message);setPlayIcon("play");setStatus("Drive sign-in needed · tap to continue");showResumePrompt(id)});
 }
-async function _playTrackById(id,opts={}){const idx=queue.findIndex(t=>t.id===id);if(idx<0)return;currentIndex=idx;
+async function _playTrackById(id,opts={}){const idx=queue.findIndex(t=>t.id===id);if(idx<0)return;currentIndex=idx;relaunchPick=null;
   const gen=++playGen;try{if(playAbort)playAbort.abort()}catch{}playAbort=new AbortController();const sig=playAbort.signal;
   try{if(prefetchAbort)prefetchAbort.abort()}catch{}prefetchAbort=null;
   let already=null;                                   // already downloaded by the prefetch? then don't fetch it again
@@ -931,11 +953,11 @@ async function _playTrackById(id,opts={}){const idx=queue.findIndex(t=>t.id===id
   else if(prefetchedNextId===id&&prefetchedBlob)already=prefetchedBlob;
   clearStandby("another song was chosen");
   prefetchedNextId=null;prefetchedBlob=null;const t=queue[idx],i=trackInfo(t);$("trackTitle").textContent=i.title;$("trackSubtitle").textContent=i.subtitle;$("queueLabel").textContent=i.artist.toUpperCase();fitTitle();setPlayIcon("loading");setStatus("Loading track…");const T0=Date.now();if(levelEnabled)levelBusyId=t.id;updateLevelReadout();try{const pf=prefetchedNextId===t.id?(prefetchedBlob?"ready":"still downloading"):"none";hlog("track-load",`${i.title} | next-song prefetch: ${pf}`);if(already)hlog("reuse-download",`${i.title} | already downloaded, no second download`);
-    const blobPromise=already?Promise.resolve(already):downloadFile(t.id,"song",sig);let [blob]=await Promise.all([blobPromise,loadArtwork(t).catch(err=>{console.warn("Artwork unavailable",err)})]);const T1=Date.now();if(gen!==playGen){hlog("track-superseded",`${i.title} | you moved on before it finished`,"sup");return}currentRaw={id:t.id,blob};blob=await levelBlob(t.id,blob);const T2=Date.now();if(gen!==playGen){hlog("track-superseded",`${i.title} | you moved on before it finished`,"sup");return}if(levelBusyId===t.id)levelBusyId=null;updateLevelReadout();if(currentObjectUrl)URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=URL.createObjectURL(blob);audio.src=currentObjectUrl;audio.load();await audio.play();hlog("track-play",`${i.title} | download ${T1-T0} ms, level ${T2-T1} ms, total ${Date.now()-T0} ms`);if(!prefetchedNextId&&!standbyTrackId)prefetchNextTrack();hideResumePrompt();if(!opts.noHistory)pushHistory(t.id);setStatus("Playing");renderTracks();updateMediaSession(t,i)}catch(e){console.error(e);if(levelBusyId===t.id)levelBusyId=null;updateLevelReadout();
+    const blobPromise=already?Promise.resolve(already):downloadFile(t.id,"song",sig);let [blob]=await Promise.all([blobPromise,loadArtwork(t).catch(err=>{console.warn("Artwork unavailable",err)})]);const T1=Date.now();if(gen!==playGen){hlog("track-superseded",`${i.title} | you moved on before it finished`,"sup");return}currentRaw={id:t.id,blob};blob=await levelBlob(t.id,blob);const T2=Date.now();if(gen!==playGen){hlog("track-superseded",`${i.title} | you moved on before it finished`,"sup");return}if(levelBusyId===t.id)levelBusyId=null;updateLevelReadout();if(currentObjectUrl)URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=URL.createObjectURL(blob);audio.src=currentObjectUrl;audio.load();if(opts.startAt>0){await new Promise(res=>{if(audio.readyState>=1)return res();audio.addEventListener("loadedmetadata",res,{once:true});setTimeout(res,3000)});if(gen!==playGen)return;try{audio.currentTime=opts.startAt}catch{}}await audio.play();hlog("track-play",`${i.title} | download ${T1-T0} ms, level ${T2-T1} ms, total ${Date.now()-T0} ms`);if(!prefetchedNextId&&!standbyTrackId)prefetchNextTrack();hideResumePrompt();if(!opts.noHistory)pushHistory(t.id);setStatus("Playing");renderTracks();updateMediaSession(t,i)}catch(e){console.error(e);if(levelBusyId===t.id)levelBusyId=null;updateLevelReadout();
   if((e&&e.name==="AbortError")||gen!==playGen){hlog("track-cancelled",`${i.title} | replaced by a newer choice`,"canc");return}
   if(e&&e.name==="NotAllowedError"){hlog("play-needs-tap",`${i.title} | iPhone refused to autostart after ${Date.now()-T0} ms; song is loaded`);setPlayIcon("play");setStatus("Ready · tap play to start");hideResumePrompt();if(!opts.noHistory)pushHistory(t.id);renderTracks();updateMediaSession(t,i);return}
   hlog("track-fail",`${i.title} | ${e&&e.message} after ${Date.now()-T0} ms`);setPlayIcon("play");if(!tokenValid()){setStatus("Drive sign-in expired · tap to continue");showResumePrompt(id)}else{setStatus("Playback unavailable");const netIssue=e&&/Failed to fetch|network error/i.test(e.message||"");alert(netIssue?"This track couldn't load — looks like a weak or dropped connection.\n\nCheck your signal and try again.":`This track couldn't be loaded.\n\n${e.message}`)}}}
-function updateMediaSession(t,i){updateShuffleBtn();if(!("mediaSession"in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:i.title,artist:i.artist,album:i.release,artwork:currentArtDataUrl?[{src:currentArtDataUrl,sizes:"512x512",type:"image/jpeg"}]:[]});setMediaSessionState();const act=(name,fn)=>()=>{hlog("media-button",`${name} | was ${audio.paused?"paused":"playing"} at ${formatTime(audio.currentTime)}`);return fn()};
+function updateMediaSession(t,i){updateShuffleBtn();if(!("mediaSession"in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:i.title,artist:i.artist,album:i.release,artwork:currentArtDataUrl?[{src:currentArtDataUrl,sizes:"512x512",type:"image/jpeg"}]:[]});setMediaSessionState();const act=(name,fn)=>()=>{hlog("media-button",`${name} | was ${audio.paused?"paused":"playing"} at ${formatTime(audio.currentTime)} on ${audio.id}${otherAudio().paused?"":" (spare was PLAYING)"}`);stopGhost(otherAudio(),"car/lock-screen "+name);return fn()};
   const h={play:act("play",()=>audio.play().catch(e=>hlog("media-button-fail",`play ${e&&e.name}`))),pause:act("pause",()=>audio.pause()),previoustrack:act("previous",playPrevious),nexttrack:act("next",()=>playNext(false))};
   for(const[a,fn]of Object.entries(h)){try{navigator.mediaSession.setActionHandler(a,fn)}catch{}}
   for(const a of ["seekbackward","seekforward"]){try{navigator.mediaSession.setActionHandler(a,null)}catch{}}
@@ -957,17 +979,31 @@ function playPrevious(){
   rewCooldownUntil=Date.now()+4000;setRewEnabled(false);
   setTimeout(()=>{setRewEnabled(true)},4000);
 }
-$("playBtn").onclick=()=>{if(pendingResumeTrackId){playTrackById(pendingResumeTrackId,false);return}if(!audio.src){if(queue.length)playTrackById(queue[0].id,false)}else if(audio.paused){audio.play()}else audio.pause()};$("nextBtn").onclick=()=>playNext(false);$("backBtn").onclick=playPrevious;$("rewindBtn").onclick=()=>audio.currentTime=Math.max(0,audio.currentTime-15);$("forwardBtn").onclick=()=>audio.currentTime=Math.min(audio.duration||0,audio.currentTime+15);
+$("playBtn").onclick=()=>{if(pendingResumeTrackId){playTrackById(pendingResumeTrackId,false);return}if(relaunchPick&&!currentObjectUrl){const r=relaunchPick;relaunchPick=null;playTrackById(r.id,false,{startAt:r.pos});return}if(!audio.src){if(queue.length)playTrackById(queue[0].id,false)}else if(audio.paused){audio.play()}else audio.pause()};$("nextBtn").onclick=()=>playNext(false);$("backBtn").onclick=playPrevious;$("rewindBtn").onclick=()=>audio.currentTime=Math.max(0,audio.currentTime-15);$("forwardBtn").onclick=()=>audio.currentTime=Math.min(audio.duration||0,audio.currentTime+15);
 if($("shareTrackBtn"))$("shareTrackBtn").onclick=()=>{const t=queue[currentIndex];if(!t){setStatus("Nothing playing to share yet");return}shareTrackLink(t,$("shareTrackBtn"))};
+// 1.9.45: only the active element may ever make sound. Every handler below used to ignore the spare
+// element entirely (el!==audio), so if iOS started it on its own — resuming it after an interruption, or
+// after the screen came back on — the app couldn't see it, and two songs played at once with nothing
+// in the log. Now any sound from the spare is stopped the moment it shows up, and logged as ghost-play.
+function stopGhost(el,why){
+  if(priming||el===audio||el.paused)return;
+  const isStandby=!!standbyObjectUrl&&el.src===standbyObjectUrl;
+  hlog("ghost-play",`${el.id} started on its own (${why}) at ${formatTime(el.currentTime)}, ${isStandby?"holding the next song":"holding an old song"}; stopped it, ${audio.id} keeps playing · page ${document.visibilityState}`);
+  try{el.pause()}catch{}
+  if(isStandby){try{el.currentTime=0}catch{}}
+}
 function bindAudioEvents(el){
-  el.onplay=()=>{if(priming||el!==audio)return;hlog("audio-play",formatTime(audio.currentTime),"aplay");setPlayIcon("pause");setMediaSessionState()};
-  el.onpause=()=>{if(priming||el!==audio)return;hlog("audio-pause",formatTime(audio.currentTime),"apause");setPlayIcon("play");setMediaSessionState()};
+  el.onplay=()=>{if(priming)return;if(el!==audio){stopGhost(el,"play");return}hlog("audio-play",`${formatTime(audio.currentTime)} ${el.id}`,"aplay");setPlayIcon("pause");setMediaSessionState();scheduleNowPlayingKicks()};
+  el.addEventListener("playing",()=>{if(!priming&&el!==audio)stopGhost(el,"playing")});
+  el.onpause=()=>{if(priming||el!==audio)return;hlog("audio-pause",`${formatTime(audio.currentTime)} ${el.id}`,"apause");setPlayIcon("play");setMediaSessionState();saveResumePoint(true)};
   el.onended=()=>{if(priming||el!==audio)return;hlog("track-end",`${formatTime(audio.currentTime)} | next song ready: ${prefetchedBlob&&prefetchedNextId===queue[(currentIndex+1)%Math.max(1,queue.length)]?.id?"yes":"no"}`);playNext(true)};
   el.onerror=()=>{if(priming||el!==audio)return;hlog("audio-error",`code ${el.error?.code} ${el.error?.message||""}`)};
   el.onstalled=()=>{if(priming||el!==audio)return;hlog("audio-stalled",formatTime(audio.currentTime),"stall")};
   el.onwaiting=()=>{if(priming||el!==audio)return;hlog("audio-waiting",formatTime(audio.currentTime),"wait")};
   el.ontimeupdate=()=>{
+    if(!priming&&el!==audio){stopGhost(el,"timeupdate");return}
     if(priming||el!==audio||!audio.duration)return;
+    saveResumePoint(false);
     $("seek").value=String(Math.round(audio.currentTime/audio.duration*1000));
     $("elapsed").textContent=formatTime(audio.currentTime);
     $("duration").textContent=formatTime(audio.duration);
@@ -976,6 +1012,52 @@ function bindAudioEvents(el){
   };
 }
 bindAudioEvents(audioA);bindAudioEvents(audioB);
+// 1.9.45: the car showed a play triangle while music was playing, and only corrected itself after a
+// button press round-trip. Re-sending the same Now Playing info shortly after playback starts gives the
+// car a fresh copy once the Bluetooth audio link has actually come up.
+function republishNowPlaying(){
+  if(!("mediaSession"in navigator))return;const m=navigator.mediaSession.metadata;if(!m)return;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:[...(m.artwork||[])].map(a=>({src:a.src,sizes:a.sizes,type:a.type}))})}catch{}
+  setMediaSessionState();
+}
+function scheduleNowPlayingKicks(){kickTimers.forEach(clearTimeout);kickTimers=[1500,6000].map(ms=>setTimeout(()=>{if(!audio.paused)republishNowPlaying()},ms))}
+// 1.9.45: iOS sometimes unloads the page while it's playing in the background (seen in the log: a pagehide
+// mid-song, then a fresh launch minutes later). Nothing can answer the car or lock screen after that, so:
+// remember where we were, clear the dead Now Playing card on the way out, and offer a one-tap pick-up.
+function saveResumePoint(force){
+  const t=queue[currentIndex];if(!t||!audio.src||!audio.duration)return;
+  const now=Date.now();if(!force&&now-resumeSavedAt<5000)return;resumeSavedAt=now;
+  try{localStorage.setItem(RESUME_KEY,JSON.stringify({lib:ROOT(),id:t.id,pos:Math.floor(audio.currentTime),at:now}))}catch{}
+}
+function audioStateLine(){
+  const s=el=>`${el.id} ${el.paused?"paused":"PLAYING"} ${formatTime(el.currentTime)}${el.src?"":" (empty)"}`;
+  return`active ${s(audio)} | spare ${s(otherAudio())}`;
+}
+document.addEventListener("visibilitychange",()=>{
+  if(priming)return;
+  hlog("player-state",`${document.visibilityState}: ${audioStateLine()}`,"pstate");
+  stopGhost(otherAudio(),"screen "+document.visibilityState);
+});
+addEventListener("pagehide",e=>{
+  hlog("unload-state",`persisted=${e.persisted}: ${audioStateLine()}`);
+  if(e.persisted)return;
+  saveResumePoint(true);
+  try{if("mediaSession"in navigator){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState="none"}}catch{}
+});
+function offerRelaunchResume(){
+  const r=relaunchResume;if(!r)return;relaunchResume=null;
+  if(currentObjectUrl||currentIndex>=0||r.lib!==ROOT())return;
+  const t=tracks.find(x=>x.id===r.id);if(!t)return;
+  folderStack=[{id:ROOT(),name:curLib().name},...(t.path||[]).map((name,i)=>({id:(t.pathIds&&t.pathIds[i])||name,name}))];
+  currentFolderId=t.parentId;currentFolderPath=t.path||[];allSongsMode=false;recentMode=false;
+  setQueueForFolder(tracks.filter(x=>x.parentId===t.parentId));
+  currentIndex=queue.findIndex(x=>x.id===t.id);
+  const i=trackInfo(t);$("trackTitle").textContent=i.title;$("trackSubtitle").textContent=i.subtitle;$("queueLabel").textContent=i.artist.toUpperCase();fitTitle();
+  relaunchPick={id:t.id,pos:r.pos};renderTracks();
+  setStatus(`Tap play to pick up where you left off · ${formatTime(r.pos)}`);
+  hlog("resume-offered",`${i.title} at ${formatTime(r.pos)}`);
+}
+
 $("seek").oninput=()=>{if(audio.duration)audio.currentTime=Number($("seek").value)/1000*audio.duration};$("volume").oninput=()=>{audio.volume=Number($("volume").value);};audio.volume=.85;
 // ---- Vintage deck: push buttons, volume knob, VU meter ----
 document.querySelectorAll(".hw-btn").forEach(b=>{
