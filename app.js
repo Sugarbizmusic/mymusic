@@ -1,11 +1,11 @@
-// Hi-Fi45 Alpha 1.9.47 — car fixes: a skip that lands on the preloaded song now cancels any song still loading
+// Hi-Fi45 Alpha 1.9.48 — Browse folders now has a "Shuffle folder" button (whole library at the top level): shuffles that folder plus every subfolder and starts a random song.
 // (it used to finish a moment later and snap back), and a fresh start with the screen on does one quick pause/play
 // 2.5 s in so the car's play icon and timeline catch up the way a button press makes them.
 const CONFIG={CLIENT_ID:"249160747385-th1vq4sp43pjk40vle5jrnojd965morb.apps.googleusercontent.com",ROOT_FOLDER_ID:"1cdOpz-ziw1JcrtHaQupqnDMRZzviUiCJ"};
 const SUPPORTED=new Set(["mp3","wav","m4a","aac","flac","mp4"]);
 
 // ---- Event log (1.9.27): last 400 events kept in localStorage. Open it from the ⋯ menu, or HiFi45App.getLog() ----
-const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.47";let logBuf=[];
+const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.48";let logBuf=[];
 try{logBuf=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");if(!Array.isArray(logBuf))logBuf=[]}catch{logBuf=[]}
 // entry: [time, tag, message, V/H (page visible/hidden), repeat count, last time, collapse key]
 function hlog(tag,msg="",key){try{const now=Date.now(),vis=document.visibilityState==="hidden"?"H":"V";msg=String(msg).slice(0,220);
@@ -588,13 +588,13 @@ async function driveList(parentId){let pageToken=null,all=[];do{const p=new URLS
 function trackInfo(t){const p=t.path||[];let artist=p[0]||"Unknown Artist",release=p.length>1?p[p.length-1]:"Unsorted";if(!isDefaultLib()){const ln=curLib().name;if(p.length<2){artist=ln;release=p[0]||ln}}return{artist,release,title:t.name.replace(/\.[^.]+$/,"" ).replace(/^\d+[\s._-]+/,""),subtitle:`${artist} · ${release}`}}
 async function walkFolder(id,path=[],seen=new Set(),pathIds=[]){if(seen.has(id))return[];seen.add(id);const items=await driveList(id),out=[];for(const f of items){if(f.mimeType==="application/vnd.google-apps.folder")out.push(...await walkFolder(f.id,[...path,f.name],seen,[...pathIds,f.id]));else if(f.mimeType==="application/vnd.google-apps.shortcut"&&f.shortcutDetails?.targetMimeType==="application/vnd.google-apps.folder")out.push(...await walkFolder(f.shortcutDetails.targetId,[...path,f.name],seen,[...pathIds,f.shortcutDetails.targetId]));else if(SUPPORTED.has(extOf(f.name)))out.push({...f,path,pathIds,parentId:id,extension:extOf(f.name)})}return out}
 function formatCounts(){const n=curLib()?.name||"Library";$("counts").textContent=tracks.length?`${n} · ${tracks.length} audio files found`:`${n} · no songs loaded yet. Supported: MP3, WAV, M4A, AAC, FLAC, MP4.`}
-function renderBreadcrumbs(){const atRoot=folderStack.length<2;$("breadcrumbs").innerHTML=`<button type="button" class="crumb-back" aria-label="Back to the previous folder"${atRoot?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`+folderStack.map((f,i)=>`${i?'<span class="crumb-sep">›</span>':''}<button type="button" data-depth="${i}">${esc(f.name)}</button>`).join("");$("breadcrumbs").querySelectorAll("button[data-depth]").forEach(b=>b.onclick=()=>navigateTo(Number(b.dataset.depth)));const back=$("breadcrumbs").querySelector(".crumb-back");if(back&&!atRoot)back.onclick=()=>navigateTo(folderStack.length-2)}
+function renderBreadcrumbs(){updateFolderShuffleBtn();const atRoot=folderStack.length<2;$("breadcrumbs").innerHTML=`<button type="button" class="crumb-back" aria-label="Back to the previous folder"${atRoot?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`+folderStack.map((f,i)=>`${i?'<span class="crumb-sep">›</span>':''}<button type="button" data-depth="${i}">${esc(f.name)}</button>`).join("");$("breadcrumbs").querySelectorAll("button[data-depth]").forEach(b=>b.onclick=()=>navigateTo(Number(b.dataset.depth)));const back=$("breadcrumbs").querySelector(".crumb-back");if(back&&!atRoot)back.onclick=()=>navigateTo(folderStack.length-2)}
 const PICKER_TITLES={folders:"Browse folders",all:"All songs",recent:"Recent songs"};
 function openPicker(mode="folders"){
   pickerMode=mode;
   $("folderModal").hidden=false;$("folderModal").ownerDocument.body.classList.add("folder-modal-open");
   $("folderModalTitle").textContent=PICKER_TITLES[mode]||"Browse folders";
-  $("breadcrumbs").hidden=mode!=="folders";if($("folderShareBtn"))$("folderShareBtn").hidden=mode!=="folders";if($("orderBar"))$("orderBar").hidden=mode!=="folders";if(orderEditing)stopOrderEditUI();browseMsg("");
+  $("breadcrumbs").hidden=mode!=="folders";if($("folderShareBtn"))$("folderShareBtn").hidden=mode!=="folders";if($("folderShuffleBtn"))$("folderShuffleBtn").hidden=mode!=="folders";if($("orderBar"))$("orderBar").hidden=mode!=="folders";if(orderEditing)stopOrderEditUI();browseMsg("");
   $("pickerSearch").hidden=mode==="folders";$("pickerSearch").value="";
   ["folderToggle","allSongsBtn","recentBtn"].forEach((id,k)=>{const b=$(id);if(b)b.setAttribute("aria-expanded",String(["folders","all","recent"][k]===mode))});
   if(mode==="folders")renderFolderContents();else renderPickerList();
@@ -653,7 +653,16 @@ function setQueueForList(list,pickedId){
   else{if(shuffleScope)setShuffleScope(null,shuffleScope.auto?"you picked a song":"you picked a song outside it");queue=[...list]}
   currentIndex=-1;prefetchedNextId=null;prefetchedBlob=null;clearStandby("new list");
 }
+function folderShuffleScope(){const f=folderStack[folderStack.length-1],atRoot=folderStack.length<2;return atRoot?{type:"all",id:ROOT(),name:"Whole library"}:{type:"folder",id:f.id,name:f.name}}
+function updateFolderShuffleBtn(){
+  const b=$("folderShuffleBtn");if(!b)return;const sc=folderShuffleScope(),atRoot=sc.type==="all";
+  const on=!!shuffleScope&&!shuffleScope.auto&&shuffleScope.type===sc.type&&(atRoot||shuffleScope.id===sc.id);
+  b.classList.toggle("active",on);b.setAttribute("aria-pressed",on?"true":"false");
+  const sp=b.querySelector("span");if(sp)sp.textContent=atRoot?"Shuffle all":"Shuffle folder";
+  b.title=atRoot?"Shuffle your whole library":"Shuffle this folder and everything inside it";
+}
 function updateShuffleBtn(){
+  updateFolderShuffleBtn();
   const b=$("shuffleBtn");if(!b)return;const on=!!shuffleScope;
   b.classList.toggle("active",on);b.setAttribute("aria-pressed",on?"true":"false");
   const label=on?`Shuffling ${shuffleScope.type==="all"?"whole library":shuffleScope.name+" + subfolders"}`:"Shuffle";
@@ -661,8 +670,8 @@ function updateShuffleBtn(){
 }
 // Turn a scope on (or switch scopes). Whatever is playing keeps playing and everything after it is drawn
 // at random from the scope; if nothing is playing yet, a random song from the scope starts right away.
-function chooseShuffleScope(scope){
-  const cur=canonicalTrack(queue[currentIndex]);const loaded=!!currentObjectUrl&&cur;
+function chooseShuffleScope(scope,opts){
+  const cur=canonicalTrack(queue[currentIndex]);const loaded=!!currentObjectUrl&&cur&&!(opts&&opts.restart);
   if(!scopeTracks(scope).length)return;
   setShuffleScope(scope);
   if(loaded&&inScope(cur,scope)){queue=shuffledScopeQueue(scope,cur.id);currentIndex=0}
@@ -725,6 +734,7 @@ function onDocClick(event){
     else if(act==="remove")removeLibrary(id);
     else if(act==="share"){const l=libraries.find(x=>x.id===id),u=shareUrl(id);copyText(u).then(ok=>libMsg(ok?`Link to “${l.name}” copied.`:`Copy this link: ${u}`))}
     return}
+  if(event.target.closest("#folderShuffleBtn")){if(typeof orderEditing!=="undefined"&&orderEditing)return;chooseShuffleScope(folderShuffleScope(),{restart:true});if(shuffleScope)closeFolderModal();return}
   const sfb=event.target.closest("#shuffleBtn");
   if(sfb){event.preventDefault();const m=$("shuffleMenu");if(m&&!m.hidden)closeShuffleMenu();else openShuffleMenu();return}
   const sop=event.target.closest(".shuffle-opt");
@@ -960,7 +970,7 @@ function refreshMediaSessionArt(){ // the car/lock screen read artwork from the 
 function swapToStandby(id,opts={}){
   const idx=queue.findIndex(t=>t.id===id);if(idx<0)return Promise.resolve();
   const el=otherAudio(),t=queue[idx],i=trackInfo(t),t0=Date.now(),rs=el.readyState,old=audio,oldUrl=currentObjectUrl;
-  // 1.9.47: a swap is a newer choice too — cancel any song still loading, or it finishes a moment later and
+  // 1.9.48: a swap is a newer choice too — cancel any song still loading, or it finishes a moment later and
   // overwrites this one on the same player (seen in the car log: skip to Red Chairs, Combat Zone snaps back).
   playGen++;try{if(playAbort)playAbort.abort()}catch{}playAbort=null;cancelCarNudge();
   currentIndex=idx;audio=el;                      // reassign first: the old element's pause/error events are then ignored
@@ -1074,7 +1084,7 @@ function republishNowPlaying(){
   try{navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:[...(m.artwork||[])].map(a=>({src:a.src,sizes:a.sizes,type:a.type}))})}catch{}
   setMediaSessionState();
 }
-// 1.9.47: the car still showed a play triangle (and no timeline) after a fresh start until a button was
+// 1.9.48: the car still showed a play triangle (and no timeline) after a fresh start until a button was
 // pressed, even with Now Playing re-sent. Re-sending identical info doesn't wake it; a real paused->playing
 // change does — that's what the button press causes. So on a fresh start (first play since opening, or after
 // being paused 20 s+) with the phone screen on, do one quick pause/play 2.5 s in.
