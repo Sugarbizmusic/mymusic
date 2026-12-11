@@ -1182,7 +1182,7 @@ body.in-pip{align-items:safe center;justify-content:safe center}
 /* ---- 1.9.34: REW disabled during its post-restart cooldown ---- */
 .hw-btn:disabled,.hw-btn.dim{cursor:default;opacity:.4;pointer-events:none}
 
-/* ---- 1.9.45/1.9.45: How it works guide, now split into topics ---- */
+/* ---- 1.9.47/1.9.47: How it works guide, now split into topics ---- */
 .howto-dialog{height:auto;max-height:min(720px,88dvh)}
 .howto-body{overflow:auto;min-height:0;padding-right:2px}
 .howto-body p{margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--cream-soft)}
@@ -1193,9 +1193,21 @@ body.in-pip{align-items:safe center;justify-content:safe center}
 .howto-topic-btn{text-align:left;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel-raised,#2a1730);color:var(--cream-soft);font-size:14px;cursor:pointer}
 .howto-topic-btn:hover{border-color:var(--gold);background:#432347}
 
-/* ---- 1.9.45: copy-link-to-song ---- */
+/* ---- 1.9.47: copy-link-to-song ---- */
 .track-share-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:0 0 auto;border-radius:50%;color:var(--cream-soft);cursor:pointer}
 .track-share-btn svg{width:16px;height:16px}
 .track-share-btn:hover,.track-share-btn:focus-visible{background:rgba(255,255,255,.08);color:var(--gold)}
 .track-share-btn.copied,#shareTrackBtn.copied{color:#6fd68a}
 .track-share-btn.copy-failed,#shareTrackBtn.copy-failed{color:#e2685f}
+/* 1.9.47 shuffle scope menu (shares .app-menu look) */
+.shuffle-menu{max-height:70vh;overflow:auto}
+.shuffle-menu-head{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:800;padding:8px 14px 4px}
+.shuffle-menu .shuffle-opt{display:flex;align-items:center;gap:12px}
+.shuffle-menu .so-dot{flex:0 0 14px;width:14px;height:14px;border-radius:50%;border:2px solid rgba(243,224,181,.45)}
+.shuffle-menu .shuffle-opt.on .so-dot{border-color:var(--gold);background:var(--gold);box-shadow:0 0 0 3px rgba(238,160,49,.22)}
+.shuffle-menu .shuffle-opt.on .so-name{color:var(--gold)}
+.shuffle-menu .so-text{display:flex;flex-direction:column;min-width:0}
+.shuffle-menu .so-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shuffle-menu .shuffle-off{margin-top:4px;border-top:1px solid rgba(243,224,181,.15);border-radius:0 0 10px 10px}
+.shuffle-menu .shuffle-off .so-dot{border-style:dashed}
+

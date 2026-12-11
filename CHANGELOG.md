@@ -1,3 +1,14 @@
+## Alpha 1.9.47
+- Skipping in the car could snap back to the song you skipped. If you skipped while a song was still loading, and the song after it had already preloaded, the next skip swapped to the preloaded one instantly, but the earlier load kept going and overwrote it a moment later on the same player (car log 12-10 18:30:31-36: skip to Red Chairs, Combat Zone comes back, while the screen showed the wrong title). A swap now cancels any song still loading, the same as picking a new song does. Reproduced in a test before the fix and confirmed gone after.
+- Car play icon/timeline at start: re-sending the same Now Playing info (1.9.45) didn't wake the car, but a button press does, because it's a real paused-to-playing change. On a fresh start (first play since opening, or after being paused 20 s+) with the phone screen on, the app now does one quick pause/play 2.5 s in (a ~0.4 s blip, logged as "car-nudge"). Track changes, short pauses, and screen-off playback never trigger it, and any tap or car button during the blip cancels it (tapping on-screen play/pause during it leaves it paused).
+
+## Alpha 1.9.46
+- Shuffle now has a scope. Tapping the Shuffle button (Now Playing panel) opens a menu: Whole library, or any folder the current song sits in, from the outermost down, each including all of its subfolders, with song counts. A lit gold dot marks the active one; "Shuffle off" goes back to the normal order. Whatever is playing keeps playing and everything after it is drawn at random from the scope; if nothing is playing, a random song from the scope starts.
+- A shuffle you choose stays on while you pick songs inside its scope (your pick plays first, then the rest shuffled). Picking a song outside it turns shuffle off.
+- The app now opens on a whole-library shuffle with a random song queued: tap play to start. It stays that way until you pick a song yourself, then normal folder play takes over.
+- Exception: if iOS cut the app off mid-song within the last 2 hours (the car case from 1.9.45), it offers to pick that song back up instead.
+- Fixed along the way: the custom-order refresh at startup re-sorted a single-folder queue, which would have quietly un-shuffled it.
+
 ## Alpha 1.9.45
 - Two songs at once: every play/pause handler ignored the spare player, so if iOS started it on its own (after an interruption, or when the screen came back on) the app couldn't see it and both played. The spare is now stopped the instant it makes a sound, reset to 0:00 so the next song still starts cleanly, and logged as "ghost-play" (with which player, why, and whether the screen was on) so the next log shows exactly when iOS does it.
 - Car play/pause icon stuck on the triangle: Now Playing is re-sent to iOS 1.5 s and 6 s after playback starts or resumes, and again after cover art swaps in, so the car gets a fresh copy once the Bluetooth link is up instead of keeping a stale "paused".

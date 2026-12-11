@@ -187,3 +187,11 @@ Replace index.html, app.js, styles.css and sw.js, reload once, confirm ALPHA 1.9
 
 ### Alpha 1.9.45 — car fixes (double song, play icon, art, dead player)
 Replace index.html, app.js, styles.css and sw.js, reload twice (the second load lets the new service worker take over, which the cover-art fix needs), confirm ALPHA 1.9.45.
+
+
+### Alpha 1.9.46 — shuffle the whole library or a folder + subfolders; opens on shuffle-all
+Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.46.
+
+
+### Alpha 1.9.47 — car skip snap-back fix; play-icon nudge on start
+Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.47. (Includes 1.9.46's shuffle scopes.)
