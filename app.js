@@ -1,11 +1,11 @@
-// Hi-Fi45 Alpha 1.9.49 — cover art published in 512/256/128 sizes, album name always set, extra metadata re-sends after play, for the Tesla.
+// Hi-Fi45 Alpha 1.9.50 — no pause/play blip after a skip; cover art published in 512/256/128 sizes, album name always set, extra metadata re-sends after play, for the Tesla.
 // (it used to finish a moment later and snap back), and a fresh start with the screen on does one quick pause/play
 // 2.5 s in so the car's play icon and timeline catch up the way a button press makes them.
 const CONFIG={CLIENT_ID:"249160747385-th1vq4sp43pjk40vle5jrnojd965morb.apps.googleusercontent.com",ROOT_FOLDER_ID:"1cdOpz-ziw1JcrtHaQupqnDMRZzviUiCJ"};
 const SUPPORTED=new Set(["mp3","wav","m4a","aac","flac","mp4"]);
 
 // ---- Event log (1.9.27): last 400 events kept in localStorage. Open it from the ⋯ menu, or HiFi45App.getLog() ----
-const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.49";let logBuf=[];
+const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.50";let logBuf=[];
 try{logBuf=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");if(!Array.isArray(logBuf))logBuf=[]}catch{logBuf=[]}
 // entry: [time, tag, message, V/H (page visible/hidden), repeat count, last time, collapse key]
 function hlog(tag,msg="",key){try{const now=Date.now(),vis=document.visibilityState==="hidden"?"H":"V";msg=String(msg).slice(0,220);
@@ -932,7 +932,7 @@ async function makeMediaSessionArtDataUrl(blob){
   try{
     const bmp=await createImageBitmap(blob);
     const srcW=bmp.width,srcH=bmp.height,stamp=Date.now().toString(36)+(++artServeSeq),set=[],note=[];
-    // 1.9.49: publish several sizes (the car picks the one it wants) as real https URLs on this site;
+    // 1.9.50: publish several sizes (the car picks the one it wants) as real https URLs on this site;
     // data: is only the fallback when the service worker isn't ready.
     for(const S of [512,256,128]){
       const canvas=document.createElement("canvas");canvas.width=S;canvas.height=S;
@@ -975,14 +975,14 @@ function refreshMediaSessionArt(){ // the car/lock screen read artwork from the 
 function swapToStandby(id,opts={}){
   const idx=queue.findIndex(t=>t.id===id);if(idx<0)return Promise.resolve();
   const el=otherAudio(),t=queue[idx],i=trackInfo(t),t0=Date.now(),rs=el.readyState,old=audio,oldUrl=currentObjectUrl;
-  // 1.9.49: a swap is a newer choice too — cancel any song still loading, or it finishes a moment later and
+  // 1.9.50: a swap is a newer choice too — cancel any song still loading, or it finishes a moment later and
   // overwrites this one on the same player (seen in the car log: skip to Red Chairs, Combat Zone snaps back).
   playGen++;try{if(playAbort)playAbort.abort()}catch{}playAbort=null;cancelCarNudge();
   currentIndex=idx;audio=el;                      // reassign first: the old element's pause/error events are then ignored
   currentObjectUrl=standbyObjectUrl;currentRaw={id,blob:standbyRaw};
   standbyTrackId=null;standbyRaw=null;standbyReady=false;standbyObjectUrl=null;
   prefetchedNextId=null;prefetchedBlob=null;
-  swapPlaying=true;                               // 1.9.49: the car must never be told "paused" in the gap before play() resolves
+  swapPlaying=true;                               // 1.9.50: the car must never be told "paused" in the gap before play() resolves
   const p=el.play();                              // nothing awaited before this
   try{old.pause()}catch{}
   $("trackTitle").textContent=i.title;$("trackSubtitle").textContent=i.subtitle;$("queueLabel").textContent=i.artist.toUpperCase();fitTitle();
@@ -994,7 +994,7 @@ function swapToStandby(id,opts={}){
     swapPlaying=false;
     hlog("track-swap",`${i.title} | played from the spare player in ${Date.now()-t0} ms (readyState ${rs})`);
     setMediaSessionState();
-    if(document.visibilityState==="visible"&&!carNudgeTimer){carNudgeTimer=setTimeout(runCarNudge,2500)}   // 1.9.49: the phantom play button also appears after an automatic track change                         // audio.paused/duration are only settled once play() resolves
+                            // audio.paused/duration are only settled once play() resolves
     if(!prefetchedNextId&&!standbyTrackId)prefetchNextTrack();
   }).catch(e=>{
     swapPlaying=false;
@@ -1093,12 +1093,12 @@ function republishNowPlaying(){
   try{navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:[...(m.artwork||[])].map(a=>({src:a.src,sizes:a.sizes,type:a.type}))})}catch{}
   setMediaSessionState();
 }
-// 1.9.49: the car still showed a play triangle (and no timeline) after a fresh start until a button was
+// 1.9.50: the car still showed a play triangle (and no timeline) after a fresh start until a button was
 // pressed, even with Now Playing re-sent. Re-sending identical info doesn't wake it; a real paused->playing
 // change does — that's what the button press causes. So on a fresh start (first play since opening, or after
 // being paused 20 s+) with the phone screen on, do one quick pause/play 2.5 s in.
 function maybeScheduleCarNudge(){
-  if(!currentObjectUrl)return;   // 1.9.49: the play iOS fires when the app opens is not a real start
+  if(!currentObjectUrl)return;   // 1.9.50: the play iOS fires when the app opens is not a real start
   const fresh=!everPlayed||(pausedSince&&Date.now()-pausedSince>20000);
   everPlayed=true;pausedSince=0;
   if(!fresh||document.visibilityState!=="visible")return;

@@ -1,6 +1,6 @@
-const CACHE="mymusic-shell-v1-9-49";
-const ART_CACHE="hifi45-art"; // 1.9.49: cover art for the lock screen / car, put here by the page, served as a real https URL
-const FILES=["./","./index.html","./styles.css?v=1.9.49","./app.js?v=1.9.49","./manifest.webmanifest","./logo-192.png","./logo-512.png","./apple-touch-icon.png","./vinyl-overlay.jpg","./no-art.jpg","./btn-off.webp","./btn-on.webp","./btn-press-off.webp","./btn-press-on.webp","./knob.png","./vu-meter.png"];
+const CACHE="mymusic-shell-v1-9-50";
+const ART_CACHE="hifi45-art"; // 1.9.50: cover art for the lock screen / car, put here by the page, served as a real https URL
+const FILES=["./","./index.html","./styles.css?v=1.9.50","./app.js?v=1.9.50","./manifest.webmanifest","./logo-192.png","./logo-512.png","./apple-touch-icon.png","./vinyl-overlay.jpg","./no-art.jpg","./btn-off.webp","./btn-on.webp","./btn-press-off.webp","./btn-press-on.webp","./knob.png","./vu-meter.png"];
 self.addEventListener("install",event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()));
 });
