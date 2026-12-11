@@ -1,11 +1,11 @@
-// Hi-Fi45 Alpha 1.9.48 — Browse folders now has a "Shuffle folder" button (whole library at the top level): shuffles that folder plus every subfolder and starts a random song.
+// Hi-Fi45 Alpha 1.9.49 — cover art published in 512/256/128 sizes, album name always set, extra metadata re-sends after play, for the Tesla.
 // (it used to finish a moment later and snap back), and a fresh start with the screen on does one quick pause/play
 // 2.5 s in so the car's play icon and timeline catch up the way a button press makes them.
 const CONFIG={CLIENT_ID:"249160747385-th1vq4sp43pjk40vle5jrnojd965morb.apps.googleusercontent.com",ROOT_FOLDER_ID:"1cdOpz-ziw1JcrtHaQupqnDMRZzviUiCJ"};
 const SUPPORTED=new Set(["mp3","wav","m4a","aac","flac","mp4"]);
 
 // ---- Event log (1.9.27): last 400 events kept in localStorage. Open it from the ⋯ menu, or HiFi45App.getLog() ----
-const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.48";let logBuf=[];
+const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.49";let logBuf=[];
 try{logBuf=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");if(!Array.isArray(logBuf))logBuf=[]}catch{logBuf=[]}
 // entry: [time, tag, message, V/H (page visible/hidden), repeat count, last time, collapse key]
 function hlog(tag,msg="",key){try{const now=Date.now(),vis=document.visibilityState==="hidden"?"H":"V";msg=String(msg).slice(0,220);
@@ -52,7 +52,7 @@ const otherAudio=()=>audio===audioA?audioB:audioA;
 // source while the page is hidden, which is why songs used to stall at 0:00 until the phone was unlocked.
 let standbyTrackId=null,standbyRaw=null,standbyReady=false,playGen=0,playAbort=null,prefetchAbort=null,audioPrimed=false,priming=false;
 // 1.9.45 state (declared up here because the cached-sign-in boot path can run before the rest of the script):
-let kickTimers=[],resumeSavedAt=0,relaunchResume=null,relaunchPick=null,carNudging=false,carNudgeTimer=null,everPlayed=false,pausedSince=0;const RESUME_KEY="hifi45_resume_v1";
+let swapPlaying=false,kickTimers=[],resumeSavedAt=0,relaunchResume=null,relaunchPick=null,carNudging=false,carNudgeTimer=null,everPlayed=false,pausedSince=0;const RESUME_KEY="hifi45_resume_v1";
 try{const o=JSON.parse(localStorage.getItem(RESUME_KEY)||"null");if(o&&o.id&&Date.now()-o.at<12*3600*1000)relaunchResume=o}catch{}
 const SILENT_WAV="data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 function primeAudio(){ // one silent play per element, from a real tap, so iPhone lets us start them later without a tap
@@ -926,37 +926,42 @@ function blobToDataUrl(blob){return new Promise((res,rej)=>{const r=new FileRead
 // A big or non-square JPEG can display fine on the lock screen yet simply never arrive at the car.
 // So: always shrink+crop to a small square JPEG before it goes anywhere near MediaMetadata.
 const ART_MEDIASESSION_SIZE=512;
+let currentArtSet=[];
+function artList(){return currentArtSet.length?currentArtSet.map(a=>({src:a.src,sizes:a.sizes,type:a.type})):[]}
 async function makeMediaSessionArtDataUrl(blob){
   try{
     const bmp=await createImageBitmap(blob);
-    const srcW=bmp.width,srcH=bmp.height;
-    const S=ART_MEDIASESSION_SIZE,canvas=document.createElement("canvas");canvas.width=S;canvas.height=S;
-    const ctx=canvas.getContext("2d");
-    const scale=Math.max(S/srcW,S/srcH),w=srcW*scale,h=srcH*scale;
-    ctx.drawImage(bmp,(S-w)/2,(S-h)/2,w,h);
+    const srcW=bmp.width,srcH=bmp.height,stamp=Date.now().toString(36)+(++artServeSeq),set=[],note=[];
+    // 1.9.49: publish several sizes (the car picks the one it wants) as real https URLs on this site;
+    // data: is only the fallback when the service worker isn't ready.
+    for(const S of [512,256,128]){
+      const canvas=document.createElement("canvas");canvas.width=S;canvas.height=S;
+      const ctx=canvas.getContext("2d"),scale=Math.max(S/srcW,S/srcH),w=srcW*scale,h=srcH*scale;
+      ctx.drawImage(bmp,(S-w)/2,(S-h)/2,w,h);
+      const outBlob=await new Promise(res=>canvas.toBlob(res,"image/jpeg",0.85));if(!outBlob)continue;
+      const served=await serveArtFromSite(outBlob,stamp,S);
+      set.push({src:served||await blobToDataUrl(outBlob),sizes:`${S}x${S}`,type:"image/jpeg"});note.push(`${S}:${Math.round(outBlob.size/1024)}KB${served?"":"(data)"}`);
+    }
     if(bmp.close)bmp.close();
-    const outBlob=await new Promise(res=>canvas.toBlob(res,"image/jpeg",0.85));
-    // 1.9.45: a data: URL never showed up on the lock screen or in the car. Hand iOS a real https URL on
-    // this site instead (the service worker answers it from a small cache); data: is only the fallback.
-    const served=await serveArtFromSite(outBlob);
-    const src=served||await blobToDataUrl(outBlob);
-    hlog("art-resized",`${srcW}x${srcH} -> ${S}x${S} jpeg, ${Math.round(outBlob.size/1024)}KB, sent as ${served?"site URL":"data: URL (service worker not ready)"}`);
-    return src;
-  }catch(e){hlog("art-resize-failed",e&&e.message||String(e));return null}
+    await pruneArtCache(stamp);
+    currentArtSet=set;
+    hlog("art-resized",`${srcW}x${srcH} -> ${note.join(", ")} jpeg, sent as ${set[0]&&set[0].src.startsWith("data:")?"data: URL (service worker not ready)":"site URLs"}`);
+    return set[0]?set[0].src:null;
+  }catch(e){hlog("art-resize-failed",e&&e.message||String(e));currentArtSet=[];return null}
 }
 const ART_CACHE="hifi45-art";let artServeSeq=0;
-async function serveArtFromSite(blob){
+async function serveArtFromSite(blob,stamp,S){
   try{
     if(!("caches"in window)||!navigator.serviceWorker||!navigator.serviceWorker.controller)return null;
-    const url=new URL(`./__art/a${Date.now().toString(36)}${++artServeSeq}.jpg`,location.href).href;
+    const url=new URL(`./__art/a${stamp}-${S}.jpg`,location.href).href;
     const c=await caches.open(ART_CACHE);
     await c.put(url,new Response(blob,{headers:{"Content-Type":"image/jpeg"}}));
-    const keys=await c.keys();for(const k of keys)if(k.url!==url)c.delete(k).catch(()=>{});
     const check=await fetch(url,{cache:"no-store"});
     if(!check.ok||!(check.headers.get("content-type")||"").includes("image"))return null;
     return url;
   }catch(e){hlog("art-url-failed",e&&e.message||String(e));return null}
 }
+async function pruneArtCache(stamp){try{const c=await caches.open(ART_CACHE);for(const k of await c.keys())if(!k.url.includes(`/a${stamp}-`))c.delete(k).catch(()=>{})}catch{}}
 async function loadArtwork(track){const job=++artJob;const files=await driveList(track.parentId);if(job!==artJob)return;const art=files.find(f=>/\.(jpe?g|png|webp)$/i.test(f.name));if(!art){currentArtDataUrl=null;showNoArt();refreshMediaSessionArt();return}if(art.id===currentArtId&&currentArtUrl)return;const blob=await downloadFile(art.id,"art");if(job!==artJob)return;const old=currentArtUrl;currentArtUrl=URL.createObjectURL(blob);currentArtId=art.id;$("artwork").src=currentArtUrl;$("artwork").hidden=false;$("artPlaceholder").hidden=true;if(old)setTimeout(()=>URL.revokeObjectURL(old),1500);
   try{currentArtDataUrl=await makeMediaSessionArtDataUrl(blob);if(job!==artJob)return}catch{currentArtDataUrl=null}
   refreshMediaSessionArt();
@@ -964,19 +969,20 @@ async function loadArtwork(track){const job=++artJob;const files=await driveList
 function refreshMediaSessionArt(){ // the car/lock screen read artwork from the MediaMetadata, which a blob: URL doesn't survive; swap in a data: URL once art finishes loading
   if(!("mediaSession"in navigator)||!navigator.mediaSession.metadata)return;
   const m=navigator.mediaSession.metadata;
-  navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:currentArtDataUrl?[{src:currentArtDataUrl,sizes:"512x512",type:"image/jpeg"}]:[]});
+  navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:currentArtDataUrl?artList():[]});
   setMediaSessionState(); // a metadata swap shouldn't leave the play/pause state behind
 }
 function swapToStandby(id,opts={}){
   const idx=queue.findIndex(t=>t.id===id);if(idx<0)return Promise.resolve();
   const el=otherAudio(),t=queue[idx],i=trackInfo(t),t0=Date.now(),rs=el.readyState,old=audio,oldUrl=currentObjectUrl;
-  // 1.9.48: a swap is a newer choice too — cancel any song still loading, or it finishes a moment later and
+  // 1.9.49: a swap is a newer choice too — cancel any song still loading, or it finishes a moment later and
   // overwrites this one on the same player (seen in the car log: skip to Red Chairs, Combat Zone snaps back).
   playGen++;try{if(playAbort)playAbort.abort()}catch{}playAbort=null;cancelCarNudge();
   currentIndex=idx;audio=el;                      // reassign first: the old element's pause/error events are then ignored
   currentObjectUrl=standbyObjectUrl;currentRaw={id,blob:standbyRaw};
   standbyTrackId=null;standbyRaw=null;standbyReady=false;standbyObjectUrl=null;
   prefetchedNextId=null;prefetchedBlob=null;
+  swapPlaying=true;                               // 1.9.49: the car must never be told "paused" in the gap before play() resolves
   const p=el.play();                              // nothing awaited before this
   try{old.pause()}catch{}
   $("trackTitle").textContent=i.title;$("trackSubtitle").textContent=i.subtitle;$("queueLabel").textContent=i.artist.toUpperCase();fitTitle();
@@ -985,10 +991,13 @@ function swapToStandby(id,opts={}){
   loadArtwork(t).catch(()=>{});
   setTimeout(()=>{try{if(oldUrl&&old.src===oldUrl){old.removeAttribute("src");old.load()}}catch{}if(oldUrl)URL.revokeObjectURL(oldUrl)},1500);
   return Promise.resolve(p).then(()=>{
+    swapPlaying=false;
     hlog("track-swap",`${i.title} | played from the spare player in ${Date.now()-t0} ms (readyState ${rs})`);
-    setMediaSessionState();                         // audio.paused/duration are only settled once play() resolves
+    setMediaSessionState();
+    if(document.visibilityState==="visible"&&!carNudgeTimer){carNudgeTimer=setTimeout(runCarNudge,2500)}   // 1.9.49: the phantom play button also appears after an automatic track change                         // audio.paused/duration are only settled once play() resolves
     if(!prefetchedNextId&&!standbyTrackId)prefetchNextTrack();
   }).catch(e=>{
+    swapPlaying=false;
     hlog("swap-failed",`${i.title} | ${e&&e.name} after ${Date.now()-t0} ms`);
     if(e&&e.name==="NotAllowedError"){setPlayIcon("play");setStatus("Ready · tap play to start");return}
     return _playTrackById(id,opts);               // fall back to the normal load
@@ -1021,14 +1030,14 @@ async function _playTrackById(id,opts={}){const idx=queue.findIndex(t=>t.id===id
   if((e&&e.name==="AbortError")||gen!==playGen){hlog("track-cancelled",`${i.title} | replaced by a newer choice`,"canc");return}
   if(e&&e.name==="NotAllowedError"){hlog("play-needs-tap",`${i.title} | iPhone refused to autostart after ${Date.now()-T0} ms; song is loaded`);setPlayIcon("play");setStatus("Ready · tap play to start");hideResumePrompt();if(!opts.noHistory)pushHistory(t.id);renderTracks();updateMediaSession(t,i);return}
   hlog("track-fail",`${i.title} | ${e&&e.message} after ${Date.now()-T0} ms`);setPlayIcon("play");if(!tokenValid()){setStatus("Drive sign-in expired · tap to continue");showResumePrompt(id)}else{setStatus("Playback unavailable");const netIssue=e&&/Failed to fetch|network error/i.test(e.message||"");alert(netIssue?"This track couldn't load — looks like a weak or dropped connection.\n\nCheck your signal and try again.":`This track couldn't be loaded.\n\n${e.message}`)}}}
-function updateMediaSession(t,i){updateShuffleBtn();if(!("mediaSession"in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:i.title,artist:i.artist,album:i.release,artwork:currentArtDataUrl?[{src:currentArtDataUrl,sizes:"512x512",type:"image/jpeg"}]:[]});setMediaSessionState();const act=(name,fn)=>()=>{cancelCarNudge();hlog("media-button",`${name} | was ${audio.paused?"paused":"playing"} at ${formatTime(audio.currentTime)} on ${audio.id}${otherAudio().paused?"":" (spare was PLAYING)"}`);stopGhost(otherAudio(),"car/lock-screen "+name);return fn()};
+function updateMediaSession(t,i){updateShuffleBtn();if(!("mediaSession"in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:i.title,artist:i.artist,album:i.release||(t&&t.path&&t.path.length?t.path[t.path.length-1]:"")||i.artist||"Hi-Fi45",artwork:currentArtDataUrl?artList():[]});setMediaSessionState();const act=(name,fn)=>()=>{cancelCarNudge();hlog("media-button",`${name} | was ${audio.paused?"paused":"playing"} at ${formatTime(audio.currentTime)} on ${audio.id}${otherAudio().paused?"":" (spare was PLAYING)"}`);stopGhost(otherAudio(),"car/lock-screen "+name);return fn()};
   const h={play:act("play",()=>audio.play().catch(e=>hlog("media-button-fail",`play ${e&&e.name}`))),pause:act("pause",()=>audio.pause()),previoustrack:act("previous",playPrevious),nexttrack:act("next",()=>playNext(false))};
   for(const[a,fn]of Object.entries(h)){try{navigator.mediaSession.setActionHandler(a,fn)}catch{}}
   for(const a of ["seekbackward","seekforward"]){try{navigator.mediaSession.setActionHandler(a,null)}catch{}}
   hlog("media-session","buttons: play, pause, previous, next (±15 s seek removed)","ms")}
 function setMediaSessionState(){ // asserted explicitly on every play/pause/swap, so the car/lock screen icon can't drift out of sync with the real audio state
   if(!("mediaSession"in navigator))return;
-  navigator.mediaSession.playbackState=audio.paused?"paused":"playing";
+  navigator.mediaSession.playbackState=(audio.paused&&!swapPlaying)?"paused":"playing";
   try{if(audio.duration)navigator.mediaSession.setPositionState({duration:audio.duration,playbackRate:audio.playbackRate||1,position:Math.min(audio.currentTime,audio.duration)})}catch{}
 }
 function playNext(fromAutoplay=false){if(queue.length)playTrackById(queue[(currentIndex+1)%queue.length].id,fromAutoplay)}// 1.9.34: REW / previous no longer loads the actual previous track (that always needed a fresh download,
@@ -1084,11 +1093,12 @@ function republishNowPlaying(){
   try{navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:[...(m.artwork||[])].map(a=>({src:a.src,sizes:a.sizes,type:a.type}))})}catch{}
   setMediaSessionState();
 }
-// 1.9.48: the car still showed a play triangle (and no timeline) after a fresh start until a button was
+// 1.9.49: the car still showed a play triangle (and no timeline) after a fresh start until a button was
 // pressed, even with Now Playing re-sent. Re-sending identical info doesn't wake it; a real paused->playing
 // change does — that's what the button press causes. So on a fresh start (first play since opening, or after
 // being paused 20 s+) with the phone screen on, do one quick pause/play 2.5 s in.
 function maybeScheduleCarNudge(){
+  if(!currentObjectUrl)return;   // 1.9.49: the play iOS fires when the app opens is not a real start
   const fresh=!everPlayed||(pausedSince&&Date.now()-pausedSince>20000);
   everPlayed=true;pausedSince=0;
   if(!fresh||document.visibilityState!=="visible")return;
@@ -1105,7 +1115,7 @@ function cancelCarNudge(){
   if(carNudgeTimer){clearTimeout(carNudgeTimer);carNudgeTimer=null}
   if(carNudging){carNudging=false;if(audio.paused){pausedSince=Date.now();setPlayIcon("play")}setMediaSessionState()}
 }
-function scheduleNowPlayingKicks(){kickTimers.forEach(clearTimeout);kickTimers=[1500,6000].map(ms=>setTimeout(()=>{if(!audio.paused)republishNowPlaying()},ms))}
+function scheduleNowPlayingKicks(){kickTimers.forEach(clearTimeout);kickTimers=[1500,4000,9000].map(ms=>setTimeout(()=>{if(!audio.paused){republishNowPlaying();setMediaSessionState()}},ms))}
 // 1.9.45: iOS sometimes unloads the page while it's playing in the background (seen in the log: a pagehide
 // mid-song, then a fresh launch minutes later). Nothing can answer the car or lock screen after that, so:
 // remember where we were, clear the dead Now Playing card on the way out, and offer a one-tap pick-up.
