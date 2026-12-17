@@ -1,3 +1,14 @@
+## Alpha 1.9.50
+- No more pause/play blip after a skip. 1.9.49 added a quick pause/play nudge to track changes; it was audible as play, pause, play at the start of a song. Removed. Track changes keep the other fixes from 1.9.49. The nudge now runs only on a fresh start (first song after opening, or after a pause of 20 s or more).
+
+## Alpha 1.9.49
+- Cover art for the car: art is published in 512, 256 and 128 sizes (real https URLs on this site), every song carries an album name (falls back to its folder or artist), and Now Playing info is re-sent 1.5 s, 4 s and 9 s after play starts.
+- Phantom play button (from a 12:02 log): the car is never told "paused" in the gap between a track change starting and play() resolving (swapPlaying flag), and the playing status is re-sent with the art re-sends. The play iOS fires when the app opens no longer counts as the first real start (maybeScheduleCarNudge returns if nothing is loaded).
+- (Briefly in 1.9.49 only: a nudge after automatic track changes. Removed in 1.9.50.)
+
+## Alpha 1.9.48
+- Browse folders: new "Shuffle folder" button left of Share. It shuffles the folder you are viewing plus every subfolder, starts a random song right away, closes Browse, and lights the Now Playing shuffle button. At the top level it reads "Shuffle all" and shuffles the whole library. Shows lit while that folder is being shuffled.
+
 ## Alpha 1.9.47
 - Skipping in the car could snap back to the song you skipped. If you skipped while a song was still loading, and the song after it had already preloaded, the next skip swapped to the preloaded one instantly, but the earlier load kept going and overwrote it a moment later on the same player (car log 12-10 18:30:31-36: skip to Red Chairs, Combat Zone comes back, while the screen showed the wrong title). A swap now cancels any song still loading, the same as picking a new song does. Reproduced in a test before the fix and confirmed gone after.
 - Car play icon/timeline at start: re-sending the same Now Playing info (1.9.45) didn't wake the car, but a button press does, because it's a real paused-to-playing change. On a fresh start (first play since opening, or after being paused 20 s+) with the phone screen on, the app now does one quick pause/play 2.5 s in (a ~0.4 s blip, logged as "car-nudge"). Track changes, short pauses, and screen-off playback never trigger it, and any tap or car button during the blip cancels it (tapping on-screen play/pause during it leaves it paused).
