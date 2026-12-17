@@ -206,5 +206,9 @@ Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.
 Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.49.
 
 
-### Alpha 1.9.50 — blip after a skip removed (current)
-Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.50. This is what is live at https://sugarbizmusic.github.io/mymusic/ as of 2026-12-17.
+### Alpha 1.9.50 — blip after a skip removed
+Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.50.
+
+
+### Alpha 1.9.51 — Tesla cover art timing, silent play-state nudge, pause-cause logging (current)
+Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.51.
