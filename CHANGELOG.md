@@ -1,3 +1,10 @@
+## Alpha 1.9.52
+- **Hearts.** A heart button sits next to the shuffle button on Now Playing, and every song row (Browse folders, All songs, Recent songs) has a small heart. Tap to save a song, tap again to remove it. Hearts are kept on this device only (not in Drive), one list per library, in the order you hearted them.
+- **Hearted songs list.** A new "♥" button (with a count) next to Recent songs opens "Hearted songs". Tap a song to play it, with the rest of your hearted songs queued after it as a playlist, or tap "Play all" to start from the top. Search works in the list, and un-hearting a song there removes it from the list.
+- **Clear all hearts.** In the Hearted songs list. Tap once ("Tap again to clear" shows for 4 seconds), tap again to clear everything and start over.
+- Event log lines: heart-on, heart-off, hearts-cleared.
+- Tested in a phone-size browser against a mock library (hearting from Now Playing and from rows, list order, un-heart in list, Play all, survives a reload, two-tap clear, no errors) and the earlier shuffle checks. Not tested: the pop-out window and a real iPhone.
+
 ## Alpha 1.9.51
 - Tesla cover art: on a track swap the new song's Now Playing card used to go out before the song had started, still carrying the previous album's art, with the right art swapped in seconds later. The car seems to ask for art once, early, so it may have been getting the wrong image or none. Now the next song's art is prepared during the prefetch, and the card is published once the new song is really playing, with its own art already in it. If the art isn't ready yet the card goes out with no art (never the last album's), and the art is added as soon as it's ready. Art for the last few folders stays in the site's art cache, not just the current one.
 - Tesla play triangle after track changes: a silent nudge, 2.5 s and 8 s after each song starts. It tells iOS "paused" and then "playing" through MediaSession only, without touching the audio, so nothing is heard. Logged as "car-nudge silent". Whether iOS passes this on to the car is what the next drive tests. The audible fresh-start nudge from 1.9.47 is unchanged.

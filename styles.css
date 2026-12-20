@@ -1216,3 +1216,18 @@ body.in-pip{align-items:safe center;justify-content:safe center}
 .folder-shuffle-btn+.share-btn{margin-left:0}
 .folder-shuffle-btn.active{border-color:var(--gold);color:#fff6df;background:var(--panel-soft);box-shadow:0 0 0 1px rgba(238,160,49,.35)}
 @media(max-width:480px){.folder-shuffle-btn,.share-btn{padding:6px 9px;margin-right:6px}}
+
+/* 1.9.52 hearts */
+.icon-btn.hearted{border-color:#e2685f;color:#ff8f87;background:var(--panel-soft);box-shadow:0 0 0 1px rgba(226,104,95,.35)}
+.icon-btn.hearted svg{fill:currentColor}
+.track-heart-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:0 0 auto;border-radius:50%;color:var(--cream-soft);cursor:pointer}
+.track-heart-btn svg{width:16px;height:16px}
+.track-heart-btn:hover,.track-heart-btn:focus-visible{background:rgba(255,255,255,.08);color:#ff8f87}
+.track-heart-btn.hearted{color:#ff8f87}
+.track-heart-btn.hearted svg{fill:currentColor}
+.hearts-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.hearts-bar[hidden]{display:none}
+.hearts-count{flex:1 1 auto;font-size:13px;color:var(--cream-soft)}
+.hearts-bar .small-btn[disabled]{opacity:.45;pointer-events:none}
+.hearts-bar .small-btn.armed{border-color:#e2685f;color:#ff8f87}
+#heartsBtn{flex:0 0 auto!important;padding-left:14px!important;padding-right:14px!important;color:#ff8f87}

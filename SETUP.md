@@ -212,3 +212,7 @@ Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.
 
 ### Alpha 1.9.51 — Tesla cover art timing, silent play-state nudge, pause-cause logging (current)
 Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.51.
+
+
+### Alpha 1.9.52 — hearts
+Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.52. Hearts you save are stored in the browser on that device, so a different device or a cleared browser starts with none.

@@ -1,11 +1,11 @@
-// Hi-Fi45 Alpha 1.9.51 — for the Tesla: a new song's Now Playing card goes out only once it is really playing, with its own cover art
+// Hi-Fi45 Alpha 1.9.52 — hearts: heart a song, play your hearted songs as a playlist, clear them all. Also (from 1.9.51), for the Tesla: a new song's Now Playing card goes out only once it is really playing, with its own cover art
 // already in it (art for the next song is prepared during the prefetch); a silent playing-state nudge (no sound) after track changes;
 // every Now Playing publish and every pause, with its cause, is now in the event log.
 const CONFIG={CLIENT_ID:"249160747385-th1vq4sp43pjk40vle5jrnojd965morb.apps.googleusercontent.com",ROOT_FOLDER_ID:"1cdOpz-ziw1JcrtHaQupqnDMRZzviUiCJ"};
 const SUPPORTED=new Set(["mp3","wav","m4a","aac","flac","mp4"]);
 
 // ---- Event log (1.9.27): last 400 events kept in localStorage. Open it from the ⋯ menu, or HiFi45App.getLog() ----
-const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.51";let logBuf=[];
+const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.52";let logBuf=[];
 try{logBuf=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");if(!Array.isArray(logBuf))logBuf=[]}catch{logBuf=[]}
 // entry: [time, tag, message, V/H (page visible/hidden), repeat count, last time, collapse key]
 function hlog(tag,msg="",key){try{const now=Date.now(),vis=document.visibilityState==="hidden"?"H":"V";msg=String(msg).slice(0,220);
@@ -52,7 +52,7 @@ const otherAudio=()=>audio===audioA?audioB:audioA;
 // source while the page is hidden, which is why songs used to stall at 0:00 until the phone was unlocked.
 let standbyTrackId=null,standbyRaw=null,standbyReady=false,playGen=0,playAbort=null,prefetchAbort=null,audioPrimed=false,priming=false;
 // 1.9.45 state (declared up here because the cached-sign-in boot path can run before the rest of the script):
-let swapPlaying=false,kickTimers=[],resumeSavedAt=0,relaunchResume=null,relaunchPick=null,carNudging=false,carNudgeTimer=null,everPlayed=false,pausedSince=0,publishedTrackId=null;const RESUME_KEY="hifi45_resume_v1";
+const HEART_ICON_SVG='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 21.8l8.8-8.8a5.2 5.2 0 0 0 0-7.4z"/></svg>';let heartsKey=null,heartsList=[],heartsClearTimer=null;let swapPlaying=false,kickTimers=[],resumeSavedAt=0,relaunchResume=null,relaunchPick=null,carNudging=false,carNudgeTimer=null,everPlayed=false,pausedSince=0,publishedTrackId=null;const RESUME_KEY="hifi45_resume_v1";
 try{const o=JSON.parse(localStorage.getItem(RESUME_KEY)||"null");if(o&&o.id&&Date.now()-o.at<12*3600*1000)relaunchResume=o}catch{}
 const SILENT_WAV="data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 function primeAudio(){ // one silent play per element, from a real tap, so iPhone lets us start them later without a tap
@@ -125,6 +125,7 @@ function findTrack(id){return queue.find(t=>t.id===id)||tracks.find(t=>t.id===id
 function lastPlayedTrack(){const cur=queue[currentIndex]?.id;for(const id of playHistory){if(id!==cur){const t=findTrack(id);if(t)return t}}return null}
 function upNextTrack(){if(currentIndex<0||queue.length<2)return null;return queue[(currentIndex+1)%queue.length]}
 function updatePeek(){
+  try{refreshHearts()}catch{}
   const box=$("queuePeek");if(!box)return;
   const prev=lastPlayedTrack(),next=upNextTrack();
   box.hidden=!prev&&!next;
@@ -174,6 +175,46 @@ function flashCopyFeedback(el,ok){
   setTimeout(()=>{el.classList.remove("copied","copy-failed");if(prevLabel){el.setAttribute("aria-label",prevLabel);el.title=prevLabel}},1400);
 }
 const SHARE_ICON_SVG='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12a3 3 0 0 0 4.24 0l3-3a3 3 0 0 0-4.24-4.24l-1 .99"/><path d="M15 12a3 3 0 0 0-4.24 0l-3 3a3 3 0 0 0 4.24 4.24l1-.99"/></svg>';
+// ---- Hearts (1.9.52): songs you've saved. Kept on this device, one list per library, in the order you hearted them. ----
+function heartsStoreKey(){let r="";try{r=ROOT()}catch{}return"hifi45_hearts_"+r}
+function getHearts(){const k=heartsStoreKey();if(heartsKey!==k){try{const a=JSON.parse(localStorage.getItem(k)||"[]");heartsList=Array.isArray(a)?a.filter(x=>typeof x==="string"):[]}catch{heartsList=[]}heartsKey=k}return heartsList}
+function saveHearts(){try{localStorage.setItem(heartsStoreKey(),JSON.stringify(heartsList))}catch{}}
+function isHearted(id){return getHearts().includes(id)}
+function heartedTracks(){return getHearts().map(id=>tracks.find(t=>t.id===id)).filter(Boolean)}
+function toggleHeart(id){const h=getHearts(),i=h.indexOf(id),t=tracks.find(x=>x.id===id);if(i>=0)h.splice(i,1);else h.push(id);saveHearts();hlog(i>=0?"heart-off":"heart-on",`${t?trackInfo(t).title:id} · ${h.length} hearted`);refreshHearts();return i<0}
+function clearHearts(){const n=getHearts().length;heartsList.length=0;saveHearts();hlog("hearts-cleared",`${n} hearted songs removed`);refreshHearts()}
+function heartIconSpan(id){const on=isHearted(id);return`<span class="track-heart-btn${on?" hearted":""}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${on?"Remove from hearted songs":"Heart this song"}" title="${on?"Remove from hearted songs":"Heart this song"}" data-heart="${esc(id)}">${HEART_ICON_SVG}</span>`}
+function wireHeartButtons(root){
+  (root||document).querySelectorAll(".track-heart-btn").forEach(b=>{
+    const go=e=>{e.stopPropagation();e.preventDefault();toggleHeart(b.dataset.heart)};
+    b.onclick=go;b.onkeydown=e=>{if(e.key==="Enter"||e.key===" ")go(e)};
+  });
+}
+function refreshHearts(){
+  const cur=queue[currentIndex],on=!!cur&&isHearted(cur.id),b=$("heartBtn");
+  if(b){b.classList.toggle("hearted",on);b.setAttribute("aria-pressed",String(on));const l=on?"Remove from hearted songs":"Heart this song";b.title=l;b.setAttribute("aria-label",l)}
+  [document,(typeof pipWin!=="undefined"&&pipWin&&!pipWin.closed)?pipWin.document:null].filter(Boolean).forEach(d=>d.querySelectorAll(".track-heart-btn").forEach(el=>{const h=isHearted(el.dataset.heart);el.classList.toggle("hearted",h);el.setAttribute("aria-pressed",String(h));const l=h?"Remove from hearted songs":"Heart this song";el.title=l;el.setAttribute("aria-label",l)}));
+  const n=heartedTracks().length,hb=$("heartsBtn");if(hb){hb.textContent=n?`♥ ${n}`:"♥";const l=n?`Hearted songs (${n})`:"Hearted songs";hb.title=l;hb.setAttribute("aria-label",l)}
+  if($("folderModal")&&!$("folderModal").hidden&&pickerMode==="hearts")renderPickerList();
+  updateHeartsBar();
+}
+function updateHeartsBar(){
+  const bar=$("heartsBar");if(!bar)return;const n=heartedTracks().length;
+  if($("heartsCount"))$("heartsCount").textContent=n?`${n} hearted song${n===1?"":"s"}`:"No hearted songs yet";
+  if($("heartsPlayBtn"))$("heartsPlayBtn").disabled=!n;
+  const c=$("heartsClearBtn");if(c){c.disabled=!n;if(!n)disarmHeartsClear()}
+}
+function disarmHeartsClear(){clearTimeout(heartsClearTimer);heartsClearTimer=null;const c=$("heartsClearBtn");if(c){c.classList.remove("armed");c.textContent="Clear all hearts"}}
+function onHeartsClearTap(){
+  const c=$("heartsClearBtn");if(!c||c.disabled)return;
+  if(!heartsClearTimer){c.classList.add("armed");c.textContent="Tap again to clear";heartsClearTimer=setTimeout(disarmHeartsClear,4000);return}
+  disarmHeartsClear();clearHearts();
+}
+function playHearted(){
+  const list=heartedTracks();if(!list.length)return;
+  allSongsMode=false;recentMode=false;setQueueForList(list,list[0].id);playTrackById(list[0].id);closeFolderModal();
+}
+function showHeartedSongs(){openPicker("hearts")}
 function shareIconSpan(id){return`<span class="track-share-btn" role="button" tabindex="0" aria-label="Copy link to this song" title="Copy link to this song" data-share="${esc(id)}">${SHARE_ICON_SVG}</span>`}
 function wireShareButtons(root){
   (root||document).querySelectorAll(".track-share-btn").forEach(b=>{
@@ -588,38 +629,39 @@ async function prefetchNextTrack(){
 async function driveList(parentId){let pageToken=null,all=[];do{const p=new URLSearchParams({q:`'${parentId}' in parents and trashed=false`,pageSize:"1000",orderBy:"name",fields:"nextPageToken,files(id,name,mimeType,size,modifiedTime,parents,shortcutDetails)"});if(pageToken)p.set("pageToken",pageToken);const res=await fetch(`https://www.googleapis.com/drive/v3/files?${p}`,{headers:{Authorization:`Bearer ${accessToken}`}});if(res.status===401){authExpired();throw new Error("Drive authorization expired ("+res.status+"). Please reconnect.")}if(!res.ok)throw new Error(`Drive API ${res.status}: ${await res.text()}`);const data=await res.json();all.push(...(data.files||[]));pageToken=data.nextPageToken}while(pageToken);return all}
 function trackInfo(t){const p=t.path||[];let artist=p[0]||"Unknown Artist",release=p.length>1?p[p.length-1]:"Unsorted";if(!isDefaultLib()){const ln=curLib().name;if(p.length<2){artist=ln;release=p[0]||ln}}return{artist,release,title:t.name.replace(/\.[^.]+$/,"" ).replace(/^\d+[\s._-]+/,""),subtitle:`${artist} · ${release}`}}
 async function walkFolder(id,path=[],seen=new Set(),pathIds=[]){if(seen.has(id))return[];seen.add(id);const items=await driveList(id),out=[];for(const f of items){if(f.mimeType==="application/vnd.google-apps.folder")out.push(...await walkFolder(f.id,[...path,f.name],seen,[...pathIds,f.id]));else if(f.mimeType==="application/vnd.google-apps.shortcut"&&f.shortcutDetails?.targetMimeType==="application/vnd.google-apps.folder")out.push(...await walkFolder(f.shortcutDetails.targetId,[...path,f.name],seen,[...pathIds,f.shortcutDetails.targetId]));else if(SUPPORTED.has(extOf(f.name)))out.push({...f,path,pathIds,parentId:id,extension:extOf(f.name)})}return out}
-function formatCounts(){const n=curLib()?.name||"Library";$("counts").textContent=tracks.length?`${n} · ${tracks.length} audio files found`:`${n} · no songs loaded yet. Supported: MP3, WAV, M4A, AAC, FLAC, MP4.`}
+function formatCounts(){try{refreshHearts()}catch{}const n=curLib()?.name||"Library";$("counts").textContent=tracks.length?`${n} · ${tracks.length} audio files found`:`${n} · no songs loaded yet. Supported: MP3, WAV, M4A, AAC, FLAC, MP4.`}
 function renderBreadcrumbs(){updateFolderShuffleBtn();const atRoot=folderStack.length<2;$("breadcrumbs").innerHTML=`<button type="button" class="crumb-back" aria-label="Back to the previous folder"${atRoot?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>`+folderStack.map((f,i)=>`${i?'<span class="crumb-sep">›</span>':''}<button type="button" data-depth="${i}">${esc(f.name)}</button>`).join("");$("breadcrumbs").querySelectorAll("button[data-depth]").forEach(b=>b.onclick=()=>navigateTo(Number(b.dataset.depth)));const back=$("breadcrumbs").querySelector(".crumb-back");if(back&&!atRoot)back.onclick=()=>navigateTo(folderStack.length-2)}
-const PICKER_TITLES={folders:"Browse folders",all:"All songs",recent:"Recent songs"};
+const PICKER_TITLES={folders:"Browse folders",all:"All songs",recent:"Recent songs",hearts:"Hearted songs"};
 function openPicker(mode="folders"){
   pickerMode=mode;
   $("folderModal").hidden=false;$("folderModal").ownerDocument.body.classList.add("folder-modal-open");
   $("folderModalTitle").textContent=PICKER_TITLES[mode]||"Browse folders";
-  $("breadcrumbs").hidden=mode!=="folders";if($("folderShareBtn"))$("folderShareBtn").hidden=mode!=="folders";if($("folderShuffleBtn"))$("folderShuffleBtn").hidden=mode!=="folders";if($("orderBar"))$("orderBar").hidden=mode!=="folders";if(orderEditing)stopOrderEditUI();browseMsg("");
+  $("breadcrumbs").hidden=mode!=="folders";if($("folderShareBtn"))$("folderShareBtn").hidden=mode!=="folders";if($("folderShuffleBtn"))$("folderShuffleBtn").hidden=mode!=="folders";if($("orderBar"))$("orderBar").hidden=mode!=="folders";if($("heartsBar"))$("heartsBar").hidden=mode!=="hearts";disarmHeartsClear();updateHeartsBar();if(orderEditing)stopOrderEditUI();browseMsg("");
   $("pickerSearch").hidden=mode==="folders";$("pickerSearch").value="";
-  ["folderToggle","allSongsBtn","recentBtn"].forEach((id,k)=>{const b=$(id);if(b)b.setAttribute("aria-expanded",String(["folders","all","recent"][k]===mode))});
+  ["folderToggle","allSongsBtn","recentBtn","heartsBtn"].forEach((id,k)=>{const b=$(id);if(b)b.setAttribute("aria-expanded",String(["folders","all","recent","hearts"][k]===mode))});
   if(mode==="folders")renderFolderContents();else renderPickerList();
 }
 function openFolderModal(){openPicker("folders")}
 function pickerSongs(){
   if(pickerMode==="recent")return playHistory.map(findTrack).filter(Boolean);
+  if(pickerMode==="hearts")return heartedTracks();
   return allSongsSort(tracks);
 }
 function renderPickerList(){
   const term=$("pickerSearch").value.trim().toLowerCase();
   const list=pickerSongs().filter(t=>{const i=trackInfo(t);return`${i.title} ${i.artist} ${i.release}`.toLowerCase().includes(term)});
   const cur=queue[currentIndex]?.id;
-  $("folderList").innerHTML=list.length?list.map(t=>{const i=trackInfo(t);return`<button type="button" class="folder-track${t.id===cur?" current":""}" data-id="${esc(t.id)}"><span>♫</span><span class="ft-text"><span class="ft-title">${esc(i.title)}</span><span class="ft-meta">${esc(i.subtitle)}</span></span>${shareIconSpan(t.id)}<span>▶</span></button>`}).join(""):`<div class="folder-empty">${pickerMode==="recent"&&!term?"No recent songs yet. Play something and it will show up here.":"No matching songs."}</div>`;
+  $("folderList").innerHTML=list.length?list.map(t=>{const i=trackInfo(t);return`<button type="button" class="folder-track${t.id===cur?" current":""}" data-id="${esc(t.id)}"><span>♫</span><span class="ft-text"><span class="ft-title">${esc(i.title)}</span><span class="ft-meta">${esc(i.subtitle)}</span></span>${heartIconSpan(t.id)}${shareIconSpan(t.id)}<span>▶</span></button>`}).join(""):`<div class="folder-empty">${pickerMode==="recent"&&!term?"No recent songs yet. Play something and it will show up here.":pickerMode==="hearts"&&!term?"No hearted songs yet. Tap the heart on a song to save it here.":"No matching songs."}</div>`;
   $("folderList").querySelectorAll(".folder-track").forEach(b=>b.onclick=()=>{allSongsMode=pickerMode==="all";recentMode=pickerMode==="recent";setQueueForList(list,b.dataset.id);playTrackById(b.dataset.id);closeFolderModal()});
-  wireShareButtons($("folderList"));
+  wireShareButtons($("folderList"));wireHeartButtons($("folderList"));
 }
 function markPickerCurrent(){const cur=queue[currentIndex]?.id;($("folderList")?$("folderList").querySelectorAll(".folder-track"):[]).forEach(b=>b.classList.toggle("current",b.dataset.id===cur))}
-function closeFolderModal(){if(orderEditing)stopOrderEditUI();browseMsg("");$("folderModal").hidden=true;["folderToggle","allSongsBtn","recentBtn"].forEach(id=>{const b=$(id);if(b)b.setAttribute("aria-expanded","false")});$("folderModal").ownerDocument.body.classList.remove("folder-modal-open")}
+function closeFolderModal(){if(orderEditing)stopOrderEditUI();browseMsg("");$("folderModal").hidden=true;disarmHeartsClear();["folderToggle","allSongsBtn","recentBtn","heartsBtn"].forEach(id=>{const b=$(id);if(b)b.setAttribute("aria-expanded","false")});$("folderModal").ownerDocument.body.classList.remove("folder-modal-open")}
 function togglePlayerExpand(force){const next=typeof force==="boolean"?force:!document.body.classList.contains("player-expanded");document.body.classList.toggle("player-expanded",next);requestAnimationFrame(fitTitle);if($("expandBtn")){$("expandBtn").setAttribute("aria-expanded",String(next));$("expandBtn").innerHTML=next?ICONS.collapse:ICONS.expand;$("expandBtn").title=next?"Collapse player":"Expand player";$("expandBtn").setAttribute("aria-label",next?"Collapse player":"Expand player")}}
 async function navigateTo(depth){if(orderEditing)stopOrderEditUI();browseMsg("");allSongsMode=false;recentMode=false;folderStack=folderStack.slice(0,depth+1);currentFolderId=folderStack.at(-1).id;currentFolderPath=folderStack.slice(1).map(x=>x.name);await renderFolderContents();renderTracks()}
 async function enterFolder(f){if(orderEditing)stopOrderEditUI();browseMsg("");allSongsMode=false;recentMode=false;folderStack.push({id:f.id,name:f.name});currentFolderId=f.id;currentFolderPath=folderStack.slice(1).map(x=>x.name);await renderFolderContents();renderTracks()}
 function renderFolderContents(){renderBreadcrumbs();$("folderList").innerHTML='<div class="folder-empty">Loading folder…</div>';return withToken(_renderFolderContents).catch(e=>{$("folderList").innerHTML=`<div class="folder-empty">${esc(e.message)} · tap Reconnect Drive</div>`})}
-async function _renderFolderContents(){$("folderList").innerHTML='<div class="folder-empty">Loading folder…</div>';try{const items=await driveList(currentFolderId);const dirs=orderSort(currentFolderId,items.filter(f=>f.mimeType==="application/vnd.google-apps.folder"||(f.mimeType==="application/vnd.google-apps.shortcut"&&f.shortcutDetails?.targetMimeType==="application/vnd.google-apps.folder")),dirTargetId);const local=items.filter(f=>SUPPORTED.has(extOf(f.name))).map(f=>({...f,path:currentFolderPath,parentId:currentFolderId,extension:extOf(f.name)}));const localSorted=orderSort(currentFolderId,local);local.length=0;local.push(...localSorted);browseItems={folderId:currentFolderId,dirs,local};const rows=dirs.map(f=>`<button type="button" class="folder-row" data-group="dir" data-id="${esc(dirTargetId(f))}" data-name="${esc(f.name)}"><span class="drag-handle" aria-hidden="true"></span><span class="folder-icon">📁</span><span class="folder-label">${esc(f.name)}</span><span class="folder-count">Open ›</span></button>`).join("");$("folderList").innerHTML=(rows||'')+(local.length?`<div class="folder-section-label">TRACKS IN THIS FOLDER</div>`+local.map(t=>`<button type="button" class="folder-track${queue[currentIndex]?.id===t.id?" current":""}" data-group="track" data-id="${esc(t.id)}"><span class="drag-handle" aria-hidden="true"></span><span class="ft-note">♫</span><span class="track-title">${esc(trackInfo(t).title)}</span>${shareIconSpan(t.id)}<span>▶</span></button>`).join(""):'')||'<div class="folder-empty">This folder is empty.</div>';$("folderList").querySelectorAll(".folder-row").forEach(b=>b.onclick=()=>{if(orderEditing)return;enterFolder({id:b.dataset.id,name:b.dataset.name})});$("folderList").querySelectorAll(".folder-track").forEach(b=>b.onclick=()=>{if(orderEditing)return;setQueueForFolder(local,b.dataset.id);playTrackById(b.dataset.id);closeFolderModal()});wireShareButtons($("folderList"));if($("folderSummary"))$("folderSummary").textContent=`${dirs.length} folders · ${local.length} tracks`;setupOrderEditing();updateShuffleBtn()}catch(e){console.error(e);$("folderList").innerHTML=`<div class="folder-empty">${esc(e.message)}</div>`}}
+async function _renderFolderContents(){$("folderList").innerHTML='<div class="folder-empty">Loading folder…</div>';try{const items=await driveList(currentFolderId);const dirs=orderSort(currentFolderId,items.filter(f=>f.mimeType==="application/vnd.google-apps.folder"||(f.mimeType==="application/vnd.google-apps.shortcut"&&f.shortcutDetails?.targetMimeType==="application/vnd.google-apps.folder")),dirTargetId);const local=items.filter(f=>SUPPORTED.has(extOf(f.name))).map(f=>({...f,path:currentFolderPath,parentId:currentFolderId,extension:extOf(f.name)}));const localSorted=orderSort(currentFolderId,local);local.length=0;local.push(...localSorted);browseItems={folderId:currentFolderId,dirs,local};const rows=dirs.map(f=>`<button type="button" class="folder-row" data-group="dir" data-id="${esc(dirTargetId(f))}" data-name="${esc(f.name)}"><span class="drag-handle" aria-hidden="true"></span><span class="folder-icon">📁</span><span class="folder-label">${esc(f.name)}</span><span class="folder-count">Open ›</span></button>`).join("");$("folderList").innerHTML=(rows||'')+(local.length?`<div class="folder-section-label">TRACKS IN THIS FOLDER</div>`+local.map(t=>`<button type="button" class="folder-track${queue[currentIndex]?.id===t.id?" current":""}" data-group="track" data-id="${esc(t.id)}"><span class="drag-handle" aria-hidden="true"></span><span class="ft-note">♫</span><span class="track-title">${esc(trackInfo(t).title)}</span>${heartIconSpan(t.id)}${shareIconSpan(t.id)}<span>▶</span></button>`).join(""):'')||'<div class="folder-empty">This folder is empty.</div>';$("folderList").querySelectorAll(".folder-row").forEach(b=>b.onclick=()=>{if(orderEditing)return;enterFolder({id:b.dataset.id,name:b.dataset.name})});$("folderList").querySelectorAll(".folder-track").forEach(b=>b.onclick=()=>{if(orderEditing)return;setQueueForFolder(local,b.dataset.id);playTrackById(b.dataset.id);closeFolderModal()});wireShareButtons($("folderList"));wireHeartButtons($("folderList"));if($("folderSummary"))$("folderSummary").textContent=`${dirs.length} folders · ${local.length} tracks`;setupOrderEditing();updateShuffleBtn()}catch(e){console.error(e);$("folderList").innerHTML=`<div class="folder-empty">${esc(e.message)}</div>`}}
 $("folderClose").onclick=closeFolderModal;$("folderModal").addEventListener("click",e=>{if(e.target.closest("[data-close-folder]"))closeFolderModal()});function onKey(e){if(e.key==="Escape"){if($("shuffleMenu")&&!$("shuffleMenu").hidden){closeShuffleMenu();return}if($("howtoModal")&&!$("howtoModal").hidden){if(howtoTopic){howtoTopic=null;renderHowTo()}else closeHowTo();return}if($("libModal")&&!$("libModal").hidden){closeLibraries();return}if(!$("folderModal").hidden)closeFolderModal();else if(!pipWin&&document.body.classList.contains("player-expanded"))togglePlayerExpand(false)}}document.addEventListener("keydown",onKey);
 function shuffleArray(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 // 1.9.46: shuffle has a scope — the whole library, or one folder together with every folder inside it.
@@ -758,6 +800,10 @@ function onDocClick(event){
     openPicker("folders");
     return;
   }
+  if(event.target.closest("#heartsBtn")){event.preventDefault();showHeartedSongs();return}
+  if(event.target.closest("#heartBtn")){event.preventDefault();const ht=queue[currentIndex];if(!ht){setStatus("Nothing playing to heart yet");return}toggleHeart(ht.id);return}
+  if(event.target.closest("#heartsPlayBtn")){event.preventDefault();playHearted();return}
+  if(event.target.closest("#heartsClearBtn")){event.preventDefault();onHeartsClearTap();return}
   const rec=event.target.closest("#recentBtn");
   if(rec){event.preventDefault();showRecentSongs();return}
   const pp=event.target.closest("#peekPrev");
@@ -859,6 +905,7 @@ window.HiFi45App=window.Drive45App=window.MyMusicApp=Object.freeze({
   togglePlayerExpand,
   toggleLeveling,
   getLog:logText,
+  getHearts:()=>[...getHearts()],
   getStandby:()=>({standbyTrackId,standbyReady,readyState:otherAudio().readyState,primed:audioPrimed}),
   getQueue:()=>queue.map(t=>({id:t.id,name:t.name})),getShuffle:()=>shuffleScope&&{...shuffleScope},
   showLog,
@@ -929,7 +976,7 @@ function blobToDataUrl(blob){return new Promise((res,rej)=>{const r=new FileRead
 const ART_MEDIASESSION_SIZE=512;
 let currentArtSet=[];
 function artList(){return currentArtSet.length?currentArtSet.map(a=>({src:a.src,sizes:a.sizes,type:a.type})):[]}
-async function makeArtSet(blob){ // 1.9.51: builds the car/lock-screen art set for one image; the caller decides when it goes live
+async function makeArtSet(blob){ // 1.9.52: builds the car/lock-screen art set for one image; the caller decides when it goes live
   let stamp=null;
   try{
     const bmp=await createImageBitmap(blob);
@@ -961,7 +1008,7 @@ async function serveArtFromSite(blob,stamp,S){
     return url;
   }catch(e){hlog("art-url-failed",e&&e.message||String(e));return null}
 }
-// 1.9.51: art is kept for the last few folders (the song playing and the one coming up), so a track swap
+// 1.9.52: art is kept for the last few folders (the song playing and the one coming up), so a track swap
 // can put the new song's art into its very first Now Playing card instead of sending the old art first.
 const artStampsLive=new Set(),artByFolder=new Map(); // parentId -> Promise<{artId,set,blob,stamp}>
 async function pruneArtCache(){try{const c=await caches.open(ART_CACHE);for(const k of await c.keys()){const m=k.url.match(/\/a([^/-]+)-\d+\.jpg/);if(!m||!artStampsLive.has(m[1]))c.delete(k).catch(()=>{})}}catch{}}
@@ -998,7 +1045,7 @@ async function loadArtwork(track){const job=++artJob;
 }
 function refreshMediaSessionArt(track){ // the car/lock screen read artwork from the MediaMetadata; add it once it's ready
   if(!("mediaSession"in navigator)||!navigator.mediaSession.metadata)return;
-  if(track&&publishedTrackId!==track.id)return; // 1.9.51: never put a new song's art on the old song's card; it goes in when the new card is published
+  if(track&&publishedTrackId!==track.id)return; // 1.9.52: never put a new song's art on the old song's card; it goes in when the new card is published
   const m=navigator.mediaSession.metadata;
   navigator.mediaSession.metadata=new MediaMetadata({title:m.title,artist:m.artist,album:m.album,artwork:currentArtDataUrl?artList():[]});
   hlog("now-playing",`${m.title} | art added late: ${artDesc()} | ${audioStateLine()}`);
@@ -1019,7 +1066,7 @@ function swapToStandby(id,opts={}){
   try{old.pause()}catch{}
   $("trackTitle").textContent=i.title;$("trackSubtitle").textContent=i.subtitle;$("queueLabel").textContent=i.artist.toUpperCase();fitTitle();
   hideResumePrompt();if(!opts.noHistory)pushHistory(t.id);setStatus("Playing");renderTracks();
-  // 1.9.51: the Now Playing card used to go out here, before the new song had started and still carrying the
+  // 1.9.52: the Now Playing card used to go out here, before the new song had started and still carrying the
   // old song's art. Now the art prepared during the prefetch is put in place first, and the card is published
   // once play() resolves, so the car's first look at the new song is the whole thing: title, art, playing.
   const readyArt=artReadyFor(t);if(readyArt)showArtEntry(readyArt);else{currentArtSet=[];currentArtDataUrl=null} // no art yet beats the last album's art
@@ -1067,7 +1114,7 @@ async function _playTrackById(id,opts={}){const idx=queue.findIndex(t=>t.id===id
   if((e&&e.name==="AbortError")||gen!==playGen){hlog("track-cancelled",`${i.title} | replaced by a newer choice`,"canc");return}
   if(e&&e.name==="NotAllowedError"){hlog("play-needs-tap",`${i.title} | iPhone refused to autostart after ${Date.now()-T0} ms; song is loaded`);setPlayIcon("play");setStatus("Ready · tap play to start");hideResumePrompt();if(!opts.noHistory)pushHistory(t.id);renderTracks();updateMediaSession(t,i);return}
   hlog("track-fail",`${i.title} | ${e&&e.message} after ${Date.now()-T0} ms`);setPlayIcon("play");if(!tokenValid()){setStatus("Drive sign-in expired · tap to continue");showResumePrompt(id)}else{setStatus("Playback unavailable");const netIssue=e&&/Failed to fetch|network error/i.test(e.message||"");alert(netIssue?"This track couldn't load — looks like a weak or dropped connection.\n\nCheck your signal and try again.":`This track couldn't be loaded.\n\n${e.message}`)}}}
-function updateMediaSession(t,i){updateShuffleBtn();if(!("mediaSession"in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:i.title,artist:i.artist,album:i.release||(t&&t.path&&t.path.length?t.path[t.path.length-1]:"")||i.artist||"Hi-Fi45",artwork:currentArtDataUrl?artList():[]});publishedTrackId=t&&t.id;hlog("now-playing",`${i.title} | art ${artDesc()} | ${audioStateLine()}`);setMediaSessionState();const act=(name,fn)=>()=>{cancelCarNudge();hlog("media-button",`${name} | was ${audio.paused?"paused":"playing"} at ${formatTime(audio.currentTime)} on ${audio.id}${otherAudio().paused?"":" (spare was PLAYING)"}`);stopGhost(otherAudio(),"car/lock-screen "+name);return fn()};
+function updateMediaSession(t,i){updateShuffleBtn();refreshHearts();if(!("mediaSession"in navigator))return;navigator.mediaSession.metadata=new MediaMetadata({title:i.title,artist:i.artist,album:i.release||(t&&t.path&&t.path.length?t.path[t.path.length-1]:"")||i.artist||"Hi-Fi45",artwork:currentArtDataUrl?artList():[]});publishedTrackId=t&&t.id;hlog("now-playing",`${i.title} | art ${artDesc()} | ${audioStateLine()}`);setMediaSessionState();const act=(name,fn)=>()=>{cancelCarNudge();hlog("media-button",`${name} | was ${audio.paused?"paused":"playing"} at ${formatTime(audio.currentTime)} on ${audio.id}${otherAudio().paused?"":" (spare was PLAYING)"}`);stopGhost(otherAudio(),"car/lock-screen "+name);return fn()};
   const h={play:act("play",()=>audio.play().catch(e=>hlog("media-button-fail",`play ${e&&e.name}`))),pause:act("pause",()=>{notePause("car/lock-screen pause button");audio.pause()}),previoustrack:act("previous",playPrevious),nexttrack:act("next",()=>playNext(false))};
   for(const[a,fn]of Object.entries(h)){try{navigator.mediaSession.setActionHandler(a,fn)}catch{}}
   for(const a of ["seekbackward","seekforward"]){try{navigator.mediaSession.setActionHandler(a,null)}catch{}}
@@ -1148,7 +1195,7 @@ function runCarNudge(){
   carNudgeTimer=setTimeout(()=>{carNudgeTimer=null;if(!carNudging||el!==audio){carNudging=false;return}
     Promise.resolve(el.play()).catch(e=>hlog("car-nudge-fail",e&&e.name)).finally(()=>{carNudging=false;setMediaSessionState()})},400);
 }
-// 1.9.51: after a track change the car still showed the play triangle, and the audible nudge that fixed it
+// 1.9.52: after a track change the car still showed the play triangle, and the audible nudge that fixed it
 // made a blip. This one touches no audio: it only tells iOS "paused" and then "playing" again through
 // MediaSession, 2.5 s and 8 s into the song. Whether iOS passes that on to the car is exactly what the next
 // drive tests; if it doesn't, nothing is heard or changed.
@@ -1160,7 +1207,7 @@ function runSilentStateNudge(why,ms){
   try{navigator.mediaSession.playbackState="paused"}catch{}
   stateNudgeTimers.push(setTimeout(()=>setMediaSessionState(),350));
 }
-// 1.9.51: every pause of the playing song is logged with where it came from. A pause the app didn't ask for
+// 1.9.52: every pause of the playing song is logged with where it came from. A pause the app didn't ask for
 // is from iOS, Bluetooth, headphones or the system.
 let pauseCause=null;
 function notePause(why){pauseCause={why,at:Date.now()}}

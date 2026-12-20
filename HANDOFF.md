@@ -1,6 +1,6 @@
 # Hi-Fi45 handoff
 
-Written 2026-12-17 for the next Claude taking over. Current version: **Alpha 1.9.50**, live at https://sugarbizmusic.github.io/mymusic/. The matching code is in the same zip as this file.
+Written 2026-12-17 for the next Claude taking over. Current version: **Alpha 1.9.52** (1.9.51 was released by another Claude after this doc was written: Tesla art timing, a silent MediaSession nudge, and pause-cause logging; see CHANGELOG), live at https://sugarbizmusic.github.io/mymusic/. The matching code is in the same zip as this file.
 
 Hi-Fi45 is Jimmy's personal and band music player. It is a Progressive Web App made of static files on GitHub Pages, with no backend. It streams audio from a private Google Drive folder. Jimmy uses it on an iPhone (installed to the home screen), in a Tesla over Bluetooth, and in desktop Chrome on a Mac.
 
@@ -52,7 +52,7 @@ Search for the function names below. Line numbers drift.
 - **Shuffle:** `shuffleScope = null | {type:"all"|"folder", id, name, auto}`. Helpers: `canonicalTrack`, `inScope`, `scopeTracks`, `shuffledScopeQueue`, `setShuffleScope`, `setQueueForFolder`, `setQueueForList`, `chooseShuffleScope(scope,{restart})`, `turnShuffleOff`, `startShuffleOnOpen` (auto whole-library shuffle on open, ends at the first user pick), `shuffleMenuOptions`, `openShuffleMenu`, `updateShuffleBtn`, `folderShuffleScope`, `updateFolderShuffleBtn`. Two entry points: the Now Playing shuffle icon `#shuffleBtn` (menu: Whole library, each ancestor folder with "includes subfolders", Shuffle off) and the Browse folders **Shuffle folder** button `#folderShuffleBtn` ("Shuffle all" at the top level). A user-chosen scope persists while picking songs inside it and ends when picking outside it.
 - **Browse and UI:** `renderFolderContents`, `_renderFolderContents`, `enterFolder`, `navigateTo`, `closeFolderModal`, `renderBreadcrumbs`, expanded player and desktop pop-out window (`pipWin`), VU meter and knob, history strip (Last played / Up next), libraries modal, how-to topics.
 - **Test hook:** `window.HiFi45App` (also `MyMusicApp`, `Drive45App`) is a frozen object exposing, among others, `getLog()`, `getQueue()`, `getShuffle()`, `closeFolderModal`, `currentFolderId`.
-- **localStorage keys:** `mymusic_token_v1`, `mymusic_drive_authorized`, `hifi45_libraries_v1`, `hifi45_current_library`, `hifi45_library_*` (track caches), `hifi45_order_*`, `hifi45_order_local_*`, `hifi45_log_v1`, `hifi45_resume_v1`, `mymusic_history_v1`, `mymusic_level_v1`, `mymusic_volume_v1`, `mymusic_xfade_v1` (crossfade was removed in 1.9.11), `mymusic_pip_size`, `mymusic_library_v1`.
+- **localStorage keys:** `mymusic_token_v1`, `mymusic_drive_authorized`, `hifi45_libraries_v1`, `hifi45_current_library`, `hifi45_library_*` (track caches), `hifi45_order_*`, `hifi45_order_local_*`, `hifi45_log_v1`, `hifi45_resume_v1`, `mymusic_history_v1`, `mymusic_level_v1`, `mymusic_volume_v1`, `mymusic_xfade_v1` (crossfade was removed in 1.9.11), `mymusic_pip_size`, `mymusic_library_v1`, `hifi45_hearts_<libraryId>`.
 
 ### 3a. Google sign-in and Drive access
 
@@ -97,7 +97,9 @@ Pitfalls seen: `Edit` failed once because of an invisible character in `old_stri
 - **1.9.47:** skip snap-back fix (`swapToStandby` cancels in-flight loads) and the fresh-start play-icon nudge.
 - **1.9.48:** "Shuffle folder" button in Browse folders ("Shuffle all" at the top level).
 - **1.9.49:** art in 512, 256 and 128 sizes with an album name on every song; `swapPlaying` guard and state re-sends on track changes; open-time play no longer counts as a fresh start. (A nudge after track changes was added here and removed again in 1.9.50.)
-- **1.9.50 (current):** removed the audible pause/play blip after a skip. The nudge now runs only on a fresh start.
+- **1.9.50:** removed the audible pause/play blip after a skip. The nudge now runs only on a fresh start.
+- **1.9.51:** Tesla cover art timing (the new song's Now Playing card goes out once it is really playing, with its own art), a silent MediaSession-only nudge 2.5 s and 8 s after each song starts, and event-log lines for every pause with its cause.
+- **1.9.52 (current):** hearts. `heartBtn` on Now Playing, `.track-heart-btn` on rows, a `heartsBtn` ("♥ N") in the toolbar opening the picker in `hearts` mode (`PICKER_TITLES.hearts`, `pickerSongs()`), a `heartsBar` with Play all and a two-tap Clear all hearts. State: `getHearts`, `toggleHeart`, `clearHearts`, `heartedTracks`, `playHearted`, `refreshHearts`; stored per library in `localStorage` key `hifi45_hearts_<libraryId>` as an ordered array of track ids; local to the device. Test hook: `HiFi45App.getHearts()`. Log tags `heart-on`, `heart-off`, `hearts-cleared`.
 
 Full per-release detail is in `CHANGELOG.md`. Note that the changelog in the repo before this zip stopped at 1.9.47; 1.9.48 to 1.9.50 entries were added in this zip.
 
