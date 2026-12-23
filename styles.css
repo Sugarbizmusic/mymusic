@@ -1231,3 +1231,9 @@ body.in-pip{align-items:safe center;justify-content:safe center}
 .hearts-bar .small-btn[disabled]{opacity:.45;pointer-events:none}
 .hearts-bar .small-btn.armed{border-color:#e2685f;color:#ff8f87}
 #heartsBtn{flex:0 0 auto!important;padding-left:14px!important;padding-right:14px!important;color:#ff8f87}
+
+/* 1.9.53 guide */
+.howto-body h3{margin:14px 0 6px;font-size:14px;color:var(--gold)}
+.howto-body ol,.howto-body ul{margin:0 0 10px;padding-left:20px;font-size:13px;line-height:1.5;color:var(--cream-soft)}
+.howto-body li{margin-bottom:6px}
+.howto-body p.howto-tree{padding:10px 12px;border:1px solid var(--line);border-radius:10px;line-height:1.6}

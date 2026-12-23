@@ -1,3 +1,8 @@
+## Alpha 1.9.53
+- **How it works, rewritten.** Seven short topics: start here (including Add to Home Screen), set up a music folder, link it, organize it (layout example, titles, rescan, custom order), share it, finding and playing songs, and a troubleshooting list.
+- Corrects the old guide, which said the app can never change your Drive. Editing the order of a folder you can edit saves hifi45-order.json there.
+- No playback changes.
+
 ## Alpha 1.9.52
 - **Hearts.** A heart button sits next to the shuffle button on Now Playing, and every song row (Browse folders, All songs, Recent songs) has a small heart. Tap to save a song, tap again to remove it. Hearts are kept on this device only (not in Drive), one list per library, in the order you hearted them.
 - **Hearted songs list.** A new "♥" button (with a count) next to Recent songs opens "Hearted songs". Tap a song to play it, with the rest of your hearted songs queued after it as a playlist, or tap "Play all" to start from the top. Search works in the list, and un-hearting a song there removes it from the list.

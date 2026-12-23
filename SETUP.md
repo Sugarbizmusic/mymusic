@@ -216,3 +216,6 @@ Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.
 
 ### Alpha 1.9.52 — hearts
 Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.52. Hearts you save are stored in the browser on that device, so a different device or a cleared browser starts with none.
+
+### Alpha 1.9.53 — full How it works guide
+Replace index.html, app.js, styles.css and sw.js, reload twice, confirm ALPHA 1.9.53.

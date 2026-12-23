@@ -1,11 +1,11 @@
-// Hi-Fi45 Alpha 1.9.52 — hearts: heart a song, play your hearted songs as a playlist, clear them all. Also (from 1.9.51), for the Tesla: a new song's Now Playing card goes out only once it is really playing, with its own cover art
+// Hi-Fi45 Alpha 1.9.53 — a full "How it works" guide: set up, link, organize and share folders. 1.9.52 added hearts. From 1.9.51, for the Tesla: a new song's Now Playing card goes out only once it is really playing, with its own cover art
 // already in it (art for the next song is prepared during the prefetch); a silent playing-state nudge (no sound) after track changes;
 // every Now Playing publish and every pause, with its cause, is now in the event log.
 const CONFIG={CLIENT_ID:"249160747385-th1vq4sp43pjk40vle5jrnojd965morb.apps.googleusercontent.com",ROOT_FOLDER_ID:"1cdOpz-ziw1JcrtHaQupqnDMRZzviUiCJ"};
 const SUPPORTED=new Set(["mp3","wav","m4a","aac","flac","mp4"]);
 
 // ---- Event log (1.9.27): last 400 events kept in localStorage. Open it from the ⋯ menu, or HiFi45App.getLog() ----
-const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.52";let logBuf=[];
+const LOG_KEY="hifi45_log_v1",LOG_MAX=400,APP_VERSION="1.9.53";let logBuf=[];
 try{logBuf=JSON.parse(localStorage.getItem(LOG_KEY)||"[]");if(!Array.isArray(logBuf))logBuf=[]}catch{logBuf=[]}
 // entry: [time, tag, message, V/H (page visible/hidden), repeat count, last time, collapse key]
 function hlog(tag,msg="",key){try{const now=Date.now(),vis=document.visibilityState==="hidden"?"H":"V";msg=String(msg).slice(0,220);
@@ -291,26 +291,52 @@ function libMsg(t){const m=$("libMsg");if(m)m.textContent=t||""}
 function openLibraries(){$("libModal").hidden=false;document.body.classList.add("folder-modal-open");libMsg("");renderLibraries()}
 function closeLibraries(){$("libModal").hidden=true;document.body.classList.remove("folder-modal-open")}
 const HOWTO_TOPICS=[
-  {id:"overview",title:"Hi-Fi45 overview",html:`
-    <p>Hi-Fi45 plays your music straight from Google Drive — nothing is uploaded or copied anywhere else. It only <strong>reads</strong> your Drive; it can't change or delete anything there.</p>
-    <p>Songs are organized by whatever folder structure you already have in Drive. <strong>Browse folders</strong> shows that structure; <strong>All songs</strong> and <strong>Recent songs</strong> flatten it into one list.</p>
-    <p>Playback keeps going in the background, on the lock screen, and over Bluetooth in a car. The <strong>LEVEL</strong> button evens out loud and quiet tracks automatically.</p>`},
-  {id:"join",title:"Connecting to someone else's Drive folder",html:`
-    <p>If someone sends you a link to their music folder, open it on your phone — it'll ask you to connect Drive, then load their songs.</p>
-    <p>You'll only see a folder if its owner has shared it with your Google account in Drive. If you see "you don't have access," ask them to share it with you (see <strong>Allowing someone else access to your own Drive folder</strong>, below, from their side).</p>
-    <p>You can also open the ⋯ menu → <strong>Libraries</strong> and paste their folder link in yourself, instead of using a share link.</p>`},
-  {id:"setup",title:"How to set up your own Drive folder",html:`
-    <p>In Google Drive, make a folder and drop your song files into it (MP3, WAV, M4A, AAC, FLAC, and MP4 all work).</p>
-    <p>Subfolders are fine — an "Album" subfolder shows up as its own folder in Browse. Naming files with a number first (01, 02…) keeps them in that order; otherwise you can drag songs into a new order from inside Browse folders once the folder is connected as a library.</p>
-    <p>Drop a square cover image (JPG, PNG, or WEBP) into the same folder as the songs, and it becomes the cover art for every song in that folder — one image per folder, no filename matching needed.</p>
-    <p>That's it — there's nothing to configure in Drive itself beyond putting music (and optionally a cover image) in a folder.</p>`},
-  {id:"connect-own",title:"Connecting to your own Drive folder",html:`
-    <p>Open the ⋯ menu → <strong>Libraries</strong>, then paste your folder's link (in Drive: right-click the folder → Share → Copy link) into "Paste a Google Drive folder link" and tap Add.</p>
-    <p>It's added as a library you can switch back to anytime from that same screen — Hi-Fi45 remembers it.</p>`},
-  {id:"share-own",title:"Allowing someone else access to your own Drive folder",html:`
-    <p>In Google Drive, right-click your folder → <strong>Share</strong>, then add their Google account email. <strong>Viewer</strong> access is enough, since Hi-Fi45 only reads.</p>
-    <p>They also need to already be able to sign in to Hi-Fi45 itself — that's a separate step the app's owner handles (adding their email as a Google test user), not something Drive sharing alone covers.</p>
-    <p>Once both are done, open ⋯ → <strong>Libraries</strong>, tap the share icon next to your library, and send them that link — or just tell them your folder link directly. Either way, they'll see your songs next time they connect.</p>`}
+  {id:"overview",title:"Start here",html:`
+    <p>Hi-Fi45 plays your music straight from a Google Drive folder. Your songs stay in Drive.</p>
+    <h3>First time</h3>
+    <ol><li>Tap <strong>Connect Google Drive</strong> and sign in. The app's owner has to add your Google email first.</li>
+    <li>On iPhone, open the site in Safari, tap the Share button, then <strong>Add to Home Screen</strong>. Use it from that icon.</li>
+    <li>If someone sent you a folder link, add it under ⋯ → <strong>Libraries</strong>.</li></ol>
+    <p>Sign-in lasts about an hour. If it asks, tap a song or <strong>Reconnect</strong>.</p>`},
+  {id:"setup",title:"1. Set up your music folder",html:`
+    <ol><li>In Google Drive, make a new folder for your music.</li>
+    <li>Upload your songs into it. MP3, WAV, M4A, AAC, FLAC and MP4 work.</li>
+    <li>Add a cover image (JPG, PNG or WEBP) to each folder that has songs. A square one looks best.</li></ol>
+    <p>The cover applies to the songs in that same folder, not its subfolders. Keep one image per folder. The file name doesn't matter.</p>`},
+  {id:"connect",title:"2. Link a folder to Hi-Fi45",html:`
+    <ol><li>In Google Drive, right-click the folder (on a phone, tap its ⋯), then copy its link.</li>
+    <li>In Hi-Fi45, open ⋯ → <strong>Libraries</strong>.</li>
+    <li>Paste the link and tap <strong>Add</strong>.</li></ol>
+    <p>Each folder you add is a <strong>library</strong>. Switch between them on that same screen. Removing one only takes it off your list; nothing in Drive is touched.</p>
+    <p>"You don't have access" means the owner hasn't shared the folder with the Google account you signed in with.</p>`},
+  {id:"organize",title:"3. Organize your music",html:`
+    <p>Your Drive folders are the organization. A simple layout:</p>
+    <p class="howto-tree">My Music<br>└ Band name<br>&nbsp;&nbsp;&nbsp;└ Album name<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├ 01 First song.mp3<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├ 02 Second song.mp3<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└ cover.jpg</p>
+    <ul><li>The top folder inside your library shows as the artist, and the song's own folder as the release.</li>
+    <li>The file name is the song title. A leading number and the file type are hidden.</li>
+    <li>After adding or renaming files in Drive, open ⋯ → <strong>Rescan this library</strong>.</li></ul>
+    <h3>Changing the order</h3>
+    <ol><li>Open <strong>Browse folders</strong> and go to the folder.</li>
+    <li>Tap <strong>Edit order</strong>, drag with ≡, then tap <strong>Done</strong>.</li></ol>
+    <p><strong>Reset to A–Z</strong> (while editing) puts that folder back.</p>
+    <p>If you can edit the folder in Drive, Google asks for edit permission once and the order is saved for everyone, in a small file called hifi45-order.json. If you can only view it, your order stays on your device.</p>`},
+  {id:"share",title:"4. Share with other people",html:`
+    <ol><li>In Google Drive, right-click your folder → <strong>Share</strong> and add their Google email. <strong>Viewer</strong> is enough.</li>
+    <li>Ask the app's owner to add that same email, so they can sign in to Hi-Fi45.</li>
+    <li>Send them a link: ⋯ → <strong>Libraries</strong> → the link icon.</li></ol>
+    <p>You can also link to one folder (<strong>Share</strong> in Browse folders) or one song (the link icon on the song).</p>
+    <p><strong>On iPhone:</strong> a tapped link opens in Safari, not your home screen app. To keep a library in the app, copy the link and paste it into ⋯ → <strong>Libraries</strong>.</p>`},
+  {id:"playing",title:"Finding and playing songs",html:`
+    <ul><li><strong>Browse folders</strong> follows your Drive folders. <strong>All songs</strong> is one searchable list. <strong>Recent songs</strong> is what you've played.</li>
+    <li>The app opens with your whole library shuffled.</li>
+    <li>The <strong>shuffle</strong> button picks the whole library or one folder, or turns shuffle off. <strong>Shuffle folder</strong> in Browse starts that folder right away.</li>
+    <li>Tap a <strong>heart</strong> to save a song. The <strong>♥</strong> button lists them, with Play all. Hearts stay on this device.</li>
+    <li><strong>LEVEL</strong> evens out loud and quiet songs. Very long tracks (over 15 minutes) are left as they are.</li></ul>`},
+  {id:"help",title:"If something's not right",html:`
+    <ul><li><strong>Missing songs:</strong> check the file type, then ⋯ → <strong>Rescan this library</strong>.</li>
+    <li><strong>No cover art:</strong> put a JPG, PNG or WEBP in the same folder as the song.</li>
+    <li><strong>Won't load:</strong> tap <strong>Reconnect</strong>, and check you're on the right Google account.</li>
+    <li><strong>Reporting a bug:</strong> tap the version number at the bottom 5 times, then <strong>Share</strong> or <strong>Copy</strong> the event log.</li></ul>`}
 ];
 let howtoTopic=null;
 function renderHowTo(){

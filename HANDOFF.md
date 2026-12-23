@@ -1,6 +1,6 @@
 # Hi-Fi45 handoff
 
-Written 2026-12-17 for the next Claude taking over. Current version: **Alpha 1.9.52** (1.9.51 was released by another Claude after this doc was written: Tesla art timing, a silent MediaSession nudge, and pause-cause logging; see CHANGELOG), live at https://sugarbizmusic.github.io/mymusic/. The matching code is in the same zip as this file.
+Written 2026-12-17 for the next Claude taking over. Current version: **Alpha 1.9.53** (guide rewrite in `HOWTO_TOPICS`, pushed 2026-12-23). The version before it was **1.9.52** (1.9.51 was released by another Claude after this doc was written: Tesla art timing, a silent MediaSession nudge, and pause-cause logging; see CHANGELOG), live at https://sugarbizmusic.github.io/mymusic/. The matching code is in the same zip as this file.
 
 Hi-Fi45 is Jimmy's personal and band music player. It is a Progressive Web App made of static files on GitHub Pages, with no backend. It streams audio from a private Google Drive folder. Jimmy uses it on an iPhone (installed to the home screen), in a Tesla over Bluetooth, and in desktop Chrome on a Mac.
 
